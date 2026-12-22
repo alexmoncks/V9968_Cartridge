@@ -68,10 +68,11 @@ module vdp (
 	input		[7:0]	bus_wdata,
 	output		[7:0]	bus_rdata,
 	output				bus_rdata_en,
+	output				bus_write_done,
 
 	output				int_n,
 
-	output		[17:2]	vram_address,
+	output		[21:2]	vram_address,
 	output				vram_write,
 	output				vram_valid,
 	output		[31:0]	vram_wdata,
@@ -94,6 +95,7 @@ module vdp (
 	input				ext_cmd_wr,			//	geo3d: external command register write
 	input		[5:0]	ext_cmd_num,
 	input		[7:0]	ext_cmd_data,
+	input				ext_cmd_fill_span,
 	output				ext_cmd_ce,			//	geo3d: S#2 CE
 
 	// debug pulse
@@ -133,14 +135,14 @@ module vdp (
 	wire		[4:0]	w_palette_b;
 
 	wire		[17:0]	w_cpu_vram_address;
-	wire		[17:0]	w_cpu_cache_address;
+	wire		[21:0]	w_cpu_cache_address;
 	wire				w_cpu_vram_valid;
     wire                w_cpu_vram_ready;
 	wire				w_cpu_vram_write;
 	wire		[7:0]	w_cpu_vram_wdata;
 	wire		[7:0]	w_cpu_vram_rdata;
 	wire				w_cpu_vram_rdata_en;
-	wire		[17:0]	w_cache_vram_address;
+	wire		[21:0]	w_cache_vram_address;
 	wire				w_cache_vram_valid;
 	wire				w_cache_vram_ready;
 	wire				w_cache_vram_write;
@@ -155,6 +157,7 @@ module vdp (
 	wire		[31:0]	w_screen_mode_vram_rdata;
 	wire		[7:0]	w_screen_mode_display_color;
 	wire				w_screen_mode_display_color_en;
+	wire				w_screen_mode_display_color_border;
 	wire		[9:0]	w_screen_mode;
 
 	wire		[17:0]	w_sprite_vram_address;
@@ -165,7 +168,7 @@ module vdp (
 	wire		[1:0]	w_sprite_display_color_transparent;
 	wire				w_sprite_display_color_en;
 
-	wire		[17:0]	w_command_vram_address;
+	wire		[21:0]	w_command_vram_address;
 	wire				w_command_vram_valid;
 	wire				w_command_vram_ready;
 	wire				w_command_vram_write;
@@ -197,6 +200,7 @@ module vdp (
 	wire				w_status_hsync;
 	wire				w_status_vsync;
 	wire				w_status_transfer_ready;
+	wire				w_color_write_hold;
 	wire		[7:0]	w_status_color;
 	wire		[8:0]	w_status_border_position;
 
@@ -239,6 +243,11 @@ module vdp (
 	wire				reg_vram256k_mode;
 	wire				reg_sprite16_mode;
 	wire				reg_flat_interlace_mode;
+	wire		[3:0]	reg_cpu_bank;
+	wire		[3:0]	reg_bg_bank;
+	wire		[3:0]	reg_sprite_bank;
+	wire		[3:0]	reg_command_src_bank;
+	wire		[3:0]	reg_command_dst_bank;
 
 	// --------------------------------------------------------------------
 	//	CPU Interface
@@ -254,6 +263,7 @@ module vdp (
 		.bus_wdata									( bus_wdata									),
 		.bus_rdata									( bus_rdata									),
 		.bus_rdata_en								( bus_rdata_en								),
+		.bus_write_done								( bus_write_done							),
 		.vram_address								( w_cpu_vram_address						),
 		.vram_write									( w_cpu_vram_write							),
 		.vram_valid									( w_cpu_vram_valid							),
@@ -291,6 +301,7 @@ module vdp (
 		.status_hsync								( w_status_hsync							),
 		.status_vsync								( w_status_vsync							),
 		.status_transfer_ready						( w_status_transfer_ready					),
+		.color_write_hold							( w_color_write_hold						),
 		.status_color								( w_status_color							),
 		.status_border_position						( w_status_border_position					),
 		.vram_access_mask							( w_vram_access_mask						),
@@ -333,6 +344,11 @@ module vdp (
 		.reg_vram256k_mode							( reg_vram256k_mode							),
 		.reg_sprite16_mode							( reg_sprite16_mode							),
 		.reg_flat_interlace_mode					( reg_flat_interlace_mode					),
+		.reg_cpu_bank								( reg_cpu_bank								),
+		.reg_bg_bank								( reg_bg_bank								),
+		.reg_sprite_bank							( reg_sprite_bank							),
+		.reg_command_src_bank						( reg_command_src_bank						),
+		.reg_command_dst_bank						( reg_command_dst_bank						),
 		.button										( button									),
 		.pulse0										( pulse0									),
 		.pulse1										( pulse1									),
@@ -368,6 +384,7 @@ module vdp (
 		.screen_mode_vram_rdata						( w_screen_mode_vram_rdata					),
 		.screen_mode_display_color					( w_screen_mode_display_color				),
 		.screen_mode_display_color_en				( w_screen_mode_display_color_en			),
+		.screen_mode_display_color_border			( w_screen_mode_display_color_border		),
 		.screen_mode								( w_screen_mode								),
 		.sprite_vram_address						( w_sprite_vram_address						),
 		.sprite_vram_valid							( w_sprite_vram_valid						),
@@ -437,20 +454,25 @@ module vdp (
 		.register_write								( w_register_write | ext_cmd_wr				),
 		.register_num								( ext_cmd_wr ? ext_cmd_num  : w_register_num  ),
 		.register_data								( ext_cmd_wr ? ext_cmd_data : w_register_data ),
+		.register_fill_span							( ext_cmd_wr & ext_cmd_fill_span			),
 		.clear_border_detect						( w_clear_border_detect						),
 		.read_color									( w_read_color								),
 		.status_command_execute						( w_status_command_execute					),
 		.status_border_detect						( w_status_border_detect					),
 		.status_transfer_ready						( w_status_transfer_ready					),
+		.color_write_hold							( w_color_write_hold						),
 		.status_color								( w_status_color							),
 		.status_border_position						( w_status_border_position					),
 		.screen_mode								( w_screen_mode								),
+		.reg_yjk_mode								( reg_yjk_mode								),
 		.vram_interleave							( w_vram_interleave							),
 		.reg_text_back_color						( reg_text_back_color						),
 		.reg_command_enable							( reg_command_enable						),
 		.reg_command_high_speed_mode				( reg_command_high_speed_mode				),
 		.reg_ext_command_mode						( reg_ext_command_mode						),
 		.reg_vram256k_mode							( reg_vram256k_mode							),
+		.reg_command_src_bank						( reg_command_src_bank						),
+		.reg_command_dst_bank						( reg_command_dst_bank						),
 		.vram_access_mask							( w_vram_access_mask						),
 		.intr_command_end							( w_intr_command_end						)
 	);
@@ -458,8 +480,8 @@ module vdp (
 	// --------------------------------------------------------------------
 	//	Shared VRAM cache
 	// --------------------------------------------------------------------
-	assign w_cpu_cache_address = w_vram_interleave ?
-		{ w_cpu_vram_address[17], w_cpu_vram_address[0], w_cpu_vram_address[16:1] } : w_cpu_vram_address;
+	assign w_cpu_cache_address = { reg_cpu_bank, w_vram_interleave ?
+		{ w_cpu_vram_address[17], w_cpu_vram_address[0], w_cpu_vram_address[16:1] } : w_cpu_vram_address };
 
 	vdp_command_cache u_cache (
 		.reset_n									( reset_n								),
@@ -500,6 +522,8 @@ module vdp (
 		.initial_busy								( initial_busy								),
 		.h_count									( w_screen_pos_x[3:0]						),
 		.vram_interleave							( w_vram_interleave							),
+		.reg_bg_bank								( reg_bg_bank								),
+		.reg_sprite_bank							( reg_sprite_bank							),
 		.screen_mode_vram_address					( w_screen_mode_vram_address				),
 		.screen_mode_vram_valid						( w_screen_mode_vram_valid					),
 		.screen_mode_vram_rdata						( w_screen_mode_vram_rdata					),
@@ -515,7 +539,7 @@ module vdp (
 		.command_vram_wdata_mask					( w_command_vram_wdata_mask					),
 		.command_vram_rdata							( w_command_vram_rdata					),
 		.command_vram_rdata_en						( w_command_vram_rdata_en					),
-		.cpu_vram_address							( 18'd0										),
+		.cpu_vram_address							( 22'd0										),
 		.cpu_vram_valid								( 1'b0										),
 		.cpu_vram_ready								( 											),
 		.cpu_vram_write								( 1'b0										),
@@ -548,6 +572,7 @@ module vdp (
 		.palette_b									( w_palette_b								),
 		.display_color_screen_mode					( w_screen_mode_display_color				),
 		.display_color_screen_mode_en				( w_screen_mode_display_color_en			),
+		.display_color_screen_mode_border			( w_screen_mode_display_color_border		),
 		.display_color_sprite						( w_sprite_display_color					),
 		.display_color_sprite_transparent			( w_sprite_display_color_transparent		),
 		.display_color_sprite_en					( w_sprite_display_color_en					),
@@ -605,8 +630,8 @@ module vdp (
 		.display_b									( display_b									),
 		.reg_interlace_mode							( reg_interlace_mode						),
 		.reg_flat_interlace_mode					( reg_flat_interlace_mode					),
-		.reg_denominator							( 8'd200									),
-		.reg_normalize								( 8'd41										),
+		.reg_denominator							( 8'd180									),
+		.reg_normalize								( 8'd46										),
 		.reg_50hz_mode								( reg_50hz_mode								)
 	);
 	assign ext_cmd_ce = w_status_command_execute;

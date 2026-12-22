@@ -68,6 +68,7 @@ module tb ();
 	reg		[7:0]		bus_wdata;
 	wire	[7:0]		bus_rdata;
 	wire				bus_rdata_en;
+	wire				bus_write_done;
 
 	wire	[16:0]		vram_address;
 	wire				vram_write;
@@ -105,6 +106,7 @@ module tb ();
 	reg					status_command_enable;		//	S#2 bit0
 	reg					status_border_detect;		//	S#2 bit4
 	reg					status_transfer_ready;		//	S#2 bit7
+	reg					color_write_hold = 1'b0;
 	reg			[7:0]	status_color;				//	S#7
 	reg			[8:0]	status_border_position;		//	S#8, S#9
 
@@ -800,6 +802,7 @@ module tb_sprite_overmap_status ();
 	reg bus_ioreq;
 	reg bus_write;
 	reg bus_valid;
+	reg [7:0] bus_wdata;
 	wire bus_ready;
 	wire [7:0] bus_rdata;
 	wire bus_rdata_en;
@@ -817,9 +820,10 @@ module tb_sprite_overmap_status ();
 		.bus_write(bus_write),
 		.bus_valid(bus_valid),
 		.bus_ready(bus_ready),
-		.bus_wdata(8'd0),
+		.bus_wdata(bus_wdata),
 		.bus_rdata(bus_rdata),
 		.bus_rdata_en(bus_rdata_en),
+		.bus_write_done(),
 		.vram_address(),
 		.vram_write(),
 		.vram_valid(),
@@ -857,6 +861,7 @@ module tb_sprite_overmap_status ();
 		.status_hsync(1'b0),
 		.status_vsync(1'b0),
 		.status_transfer_ready(1'b0),
+		.color_write_hold(1'b0),
 		.status_color(8'd0),
 		.status_border_position(9'd0),
 		.vram_access_mask(1'b0),
@@ -944,6 +949,47 @@ module tb_sprite_overmap_status ();
 		end
 	endtask
 
+	task automatic write_port;
+		input [2:0] address;
+		input [7:0] data;
+		begin
+			bus_ioreq = 1'b1;
+			bus_address = address;
+			bus_write = 1'b1;
+			bus_wdata = data;
+			bus_valid = 1'b1;
+			while (bus_ready !== 1'b1) begin
+				@(posedge clk);
+				#1;
+			end
+			@(posedge clk);
+			#1;
+			bus_valid = 1'b0;
+			bus_write = 1'b0;
+			bus_ioreq = 1'b0;
+			repeat (4) @(posedge clk);
+			#1;
+		end
+	endtask
+
+	task automatic write_register;
+		input [5:0] num;
+		input [7:0] data;
+		begin
+			write_port(3'd1, data);
+			write_port(3'd1, { 2'b10, num });
+		end
+	endtask
+
+	task automatic pulse_intr_frame;
+		begin
+			intr_frame = 1'b1;
+			@(posedge clk);
+			#1;
+			intr_frame = 1'b0;
+		end
+	endtask
+
 	initial begin
 		clk = 1'b0;
 		reset_n = 1'b0;
@@ -951,6 +997,7 @@ module tb_sprite_overmap_status ();
 		bus_ioreq = 1'b0;
 		bus_write = 1'b0;
 		bus_valid = 1'b0;
+		bus_wdata = 8'd0;
 		intr_frame = 1'b0;
 		sprite_overmap = 1'b0;
 		sprite_overmap_id = 5'd31;
@@ -968,7 +1015,8 @@ module tb_sprite_overmap_status ();
 		if (sprite_overmap_enable !== 1'b0) begin
 			$fatal(1, "Overmap detection enabled while frame interrupt is pending");
 		end
-		read_status0(1'b1, 5'd6);
+		//	Sprite mode1 (reset default): 5S set before F is hidden while F=1, and the read clears it
+		read_status0(1'b0, 5'd6);
 		if (sprite_overmap_enable !== 1'b1) begin
 			$fatal(1, "Overmap detection disabled after status #0 read");
 		end
@@ -979,6 +1027,32 @@ module tb_sprite_overmap_status ();
 		repeat (3) @(posedge clk);
 		#1;
 		read_status0(1'b1, 5'd10);
+
+		//	Sprite mode2 (SCREEN5): 5S set before F is hidden while F=1, and the read clears it
+		write_register(6'd0, 8'h06);
+		sprite_overmap = 1'b1;
+		sprite_overmap_id = 5'd12;
+		repeat (3) @(posedge clk);
+		#1;
+		pulse_intr_frame();
+		read_status0(1'b0, 5'd12);
+		if (sprite_overmap !== 1'b0) begin
+			$fatal(1, "Masked status #0 read did not clear sprite overmap");
+		end
+		//	F=0: 5S is visible in sprite mode2
+		sprite_overmap = 1'b1;
+		sprite_overmap_id = 5'd13;
+		repeat (3) @(posedge clk);
+		#1;
+		read_status0(1'b1, 5'd13);
+		//	Sprite mode3 on SCREEN0 is also masked
+		write_register(6'd0, 8'h00);
+		write_port(3'd4, 8'h00);
+		write_register(6'd20, 8'h08);
+		sprite_overmap = 1'b1;
+		sprite_overmap_id = 5'd14;
+		pulse_intr_frame();
+		read_status0(1'b0, 5'd14);
 		$display("Sprite overmap status read test PASSED");
 		$finish;
 	end
@@ -1013,6 +1087,12 @@ module tb_port1_latch_reset ();
 	wire [4:0] palette_g;
 	wire [4:0] palette_b;
 	wire reg_ext_palette_mode;
+	wire reg_sprite_priority_shuffle;
+	wire reg_scroll_planes;
+	wire reg_left_mask;
+	wire reg_yjk_mode;
+	wire reg_yae_mode;
+	wire reg_command_enable;
 	reg [7:0] last_palette_num;
 	reg [4:0] last_palette_r;
 	reg [4:0] last_palette_g;
@@ -1030,6 +1110,7 @@ module tb_port1_latch_reset ();
 		.bus_wdata(bus_wdata),
 		.bus_rdata(bus_rdata),
 		.bus_rdata_en(bus_rdata_en),
+		.bus_write_done(),
 		.vram_address(),
 		.vram_write(vram_write),
 		.vram_valid(vram_valid),
@@ -1067,6 +1148,7 @@ module tb_port1_latch_reset ();
 		.status_hsync(1'b0),
 		.status_vsync(1'b0),
 		.status_transfer_ready(1'b0),
+		.color_write_hold(1'b0),
 		.status_color(8'd0),
 		.status_border_position(9'd0),
 		.vram_access_mask(1'b0),
@@ -1093,12 +1175,12 @@ module tb_port1_latch_reset ();
 		.reg_display_adjust(),
 		.reg_interrupt_line(),
 		.reg_vertical_offset(),
-		.reg_scroll_planes(),
-		.reg_left_mask(),
-		.reg_yjk_mode(),
-		.reg_yae_mode(),
-		.reg_command_enable(),
-		.reg_sprite_priority_shuffle(),
+		.reg_scroll_planes(reg_scroll_planes),
+		.reg_left_mask(reg_left_mask),
+		.reg_yjk_mode(reg_yjk_mode),
+		.reg_yae_mode(reg_yae_mode),
+		.reg_command_enable(reg_command_enable),
+		.reg_sprite_priority_shuffle(reg_sprite_priority_shuffle),
 		.reg_horizontal_offset_l(),
 		.reg_horizontal_offset_h(),
 		.reg_command_high_speed_mode(),
@@ -1359,6 +1441,30 @@ module tb_port1_latch_reset ();
 		if (palette_write_count !== 0) $fatal(1, "extended palette completed right after R#16 write");
 		access_io(3'd2, 1'b1, 8'h04);
 		expect_palette(8'h41, 5'h02, 5'h03, 5'h04, "extended palette after R#16 write");
+
+		$display("[test013] SPS writes require V58=0 and Lock=0");
+		write_register(6'd25, 8'hDB);
+		if (reg_sprite_priority_shuffle !== 1'b0 ||
+		    {reg_command_enable, reg_yae_mode, reg_yjk_mode, reg_left_mask, reg_scroll_planes} !== 5'b11111)
+			$fatal(1, "V58=1 must block SPS without blocking the standard R#25 bits");
+		write_register(6'd21, 8'h00);
+		write_register(6'd25, 8'h80);
+		if (reg_sprite_priority_shuffle !== 1'b1) $fatal(1, "Unlocked V9968 mode did not set SPS");
+		access_io(3'd4, 1'b1, 8'h80);
+		write_register(6'd25, 8'h5B);
+		if (reg_sprite_priority_shuffle !== 1'b1 ||
+		    {reg_command_enable, reg_yae_mode, reg_yjk_mode, reg_left_mask, reg_scroll_planes} !== 5'b11111)
+			$fatal(1, "Lock must preserve SPS while allowing the standard R#25 bits");
+		access_io(3'd4, 1'b1, 8'h00);
+		write_register(6'd21, 8'h01);
+		write_register(6'd25, 8'h00);
+		if (reg_sprite_priority_shuffle !== 1'b1) $fatal(1, "V58=1 changed SPS");
+		write_register(6'd21, 8'h00);
+		write_register(6'd25, 8'h00);
+		if (reg_sprite_priority_shuffle !== 1'b0) $fatal(1, "Unlocked V9968 mode did not clear SPS");
+		access_io(3'd4, 1'b1, 8'h80);
+		write_register(6'd25, 8'h80);
+		if (reg_sprite_priority_shuffle !== 1'b0) $fatal(1, "Lock allowed SPS to be set");
 
 		$display("Port#1 latch reset test PASSED");
 		$finish;
