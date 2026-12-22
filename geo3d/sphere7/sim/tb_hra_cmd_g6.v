@@ -24,7 +24,7 @@ module tb_hra_cmd_g6;
     reg reset_n = 0;
     always #5.82 clk = ~clk;                  // 85.9 MHz, the cartridge VDP clock
 
-    wire [17:0] a;
+    wire [21:0] a;
     wire        v, w;
     wire [31:0] wd;
     wire [3:0]  wm;
@@ -38,7 +38,7 @@ module tb_hra_cmd_g6;
     reg         hs;
     reg         ilv;
 
-    wire [17:0] ca;
+    wire [21:0] ca;
     wire        cv, cr, cw, crde, cfs, cfe;
     wire [7:0]  cwd, crd;
 
@@ -47,14 +47,15 @@ module tb_hra_cmd_g6;
         .cache_vram_address(ca), .cache_vram_valid(cv), .cache_vram_ready(cr),
         .cache_vram_write(cw), .cache_vram_wdata(cwd), .cache_vram_rdata(crd),
         .cache_vram_rdata_en(crde), .cache_flush_start(cfs), .cache_flush_end(cfe),
-        .register_write(rw), .register_num(rn), .register_data(rdat),
+        .register_write(rw), .register_num(rn), .register_data(rdat), .register_fill_span(1'b0),
         .clear_border_detect(1'b0), .read_color(1'b0),
-        .status_command_execute(ce), .status_border_detect(), .status_transfer_ready(),
+        .status_command_execute(ce), .status_border_detect(), .status_transfer_ready(), .color_write_hold(),
         .status_color(), .status_border_position(),
         .screen_mode(10'b0000100000),         // GRAPHIC6 (SCREEN 7): w_mode index 5
         .vram_interleave(ilv), .reg_text_back_color(8'd0),
         .reg_command_enable(1'b1), .reg_command_high_speed_mode(hs),
         .reg_ext_command_mode(1'b1), .reg_vram256k_mode(1'b1),
+        .reg_yjk_mode(1'b0), .reg_command_src_bank(4'd0), .reg_command_dst_bank(4'd0),
         .vram_access_mask(), .intr_command_end()
     );
 
@@ -63,7 +64,7 @@ module tb_hra_cmd_g6;
         .cache_vram_address(ca), .cache_vram_valid(cv), .cache_vram_ready(cr),
         .cache_vram_write(cw), .cache_vram_wdata(cwd), .cache_vram_rdata(crd),
         .cache_vram_rdata_en(crde), .cache_flush_start(cfs), .cache_flush_end(cfe),
-        .cpu_vram_address(18'd0), .cpu_vram_valid(1'b0), .cpu_vram_ready(),
+        .cpu_vram_address(22'd0), .cpu_vram_valid(1'b0), .cpu_vram_ready(),
         .cpu_vram_write(1'b0), .cpu_vram_wdata(8'd0), .cpu_vram_rdata(), .cpu_vram_rdata_en(),
         .command_vram_address(a), .command_vram_valid(v), .command_vram_ready(1'b1),
         .command_vram_write(w), .command_vram_wdata(wd), .command_vram_wdata_mask(wm),

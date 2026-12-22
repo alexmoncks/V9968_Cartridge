@@ -59,7 +59,8 @@ class Vram6:
 
 
 def lop(op, src, dst):
-    """As check_lrmm.lop: TIMP tests the whole CLR byte, the low nibble is written."""
+    """As check_lrmm.lop: CLR is masked to the low nibble first, then TIMP tests it."""
+    src &= 15
     if op & 8 and src == 0:
         return dst
     o = op & 7
@@ -94,10 +95,12 @@ def line(vr, c):
     nyb = ((nx - 1) & 0x7FF) >> 1
     for i in range(nx + 1):
         vr.put(x, y, lop(c["lop"], c["clr"] & 0xFF, vr.get(x, y)))
-        if i == nx or (x == 0 if c["dix"] else x == W6 - 1) or (c["diy"] and y == 0):
-            break
         nb = nyb - ny
         shift = nb < 0
+        # as check_lrmm.model_line: an X-major line runs along DY = 0 until it would step in Y
+        if i == nx or (x == 0 if c["dix"] else x == W6 - 1) or \
+                (c["diy"] and y == 0 and (maj or shift)):
+            break
         nyb = nb + nx if shift else nb
         if maj:
             y += syd
