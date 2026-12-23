@@ -1,5 +1,23 @@
 [
     {
+        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_z80if.v",
+        "InstLine": 31,
+        "InstName": "geo3d_z80if",
+        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_z80if.v",
+        "ModuleLine": 31,
+        "ModuleName": "geo3d_z80if",
+        "SubInsts": [
+            {
+                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_z80if.v",
+                "InstLine": 53,
+                "InstName": "u_core",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_core.v",
+                "ModuleLine": 39,
+                "ModuleName": "geo3d_core"
+            }
+        ]
+    },
+    {
         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/ram/ip_ram.v",
         "InstLine": 5,
         "InstName": "ip_ram",
@@ -17,15 +35,15 @@
         "SubInsts": [
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 152,
+                "InstLine": 190,
                 "InstName": "u_pll",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/gowin_rpll/gowin_rpll.v",
-                "ModuleLine": 10,
+                "ModuleLine": 11,
                 "ModuleName": "Gowin_rPLL"
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 158,
+                "InstLine": 195,
                 "InstName": "u_pll2",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/gowin_rpll2/gowin_rpll2.v",
                 "ModuleLine": 10,
@@ -33,15 +51,15 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 166,
-                "InstName": "u_clkdiv",
+                "InstLine": 203,
+                "InstName": "your_instance_name",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/gowin_clkdiv/gowin_clkdiv.v",
-                "ModuleLine": 10,
+                "ModuleLine": 11,
                 "ModuleName": "Gowin_CLKDIV"
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 175,
+                "InstLine": 212,
                 "InstName": "u_msx_slot",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/msx_slot/msx_slot.v",
                 "ModuleLine": 58,
@@ -49,7 +67,7 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 211,
+                "InstLine": 253,
                 "InstName": "u_geo3d",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_bus.v",
                 "ModuleLine": 27,
@@ -57,15 +75,15 @@
                 "SubInsts": [
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_bus.v",
-                        "InstLine": 121,
+                        "InstLine": 157,
                         "InstName": "u_engine",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_engine.v",
-                        "ModuleLine": 99,
+                        "ModuleLine": 139,
                         "ModuleName": "geo3d_engine",
                         "SubInsts": [
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_engine.v",
-                                "InstLine": 132,
+                                "InstLine": 177,
                                 "InstName": "u_core",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/geo3d/geo3d_core.v",
                                 "ModuleLine": 39,
@@ -77,7 +95,23 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 239,
+                "InstLine": 288,
+                "InstName": "u_system_controller",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/system_controller/system_controller.v",
+                "ModuleLine": 58,
+                "ModuleName": "system_controller"
+            },
+            {
+                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
+                "InstLine": 308,
+                "InstName": "u_spi_rom",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/spi_rom/ip_spi_rom.v",
+                "ModuleLine": 27,
+                "ModuleName": "ip_spi_rom"
+            },
+            {
+                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
+                "InstLine": 335,
                 "InstName": "u_v9968",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
                 "ModuleLine": 58,
@@ -85,7 +119,7 @@
                 "SubInsts": [
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 246,
+                        "InstLine": 255,
                         "InstName": "u_cpu_interface",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_cpu_interface.v",
                         "ModuleLine": 58,
@@ -93,7 +127,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 350,
+                        "InstLine": 366,
                         "InstName": "u_timing_control",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control.v",
                         "ModuleLine": 57,
@@ -101,7 +135,7 @@
                         "SubInsts": [
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control.v",
-                                "InstLine": 163,
+                                "InstLine": 164,
                                 "InstName": "u_ssg",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control_ssg.v",
                                 "ModuleLine": 58,
@@ -109,7 +143,7 @@
                             },
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control.v",
-                                "InstLine": 204,
+                                "InstLine": 205,
                                 "InstName": "u_screen_mode",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control_screen_mode.v",
                                 "ModuleLine": 58,
@@ -117,7 +151,7 @@
                             },
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control.v",
-                                "InstLine": 241,
+                                "InstLine": 243,
                                 "InstName": "u_sprite",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control_sprite.v",
                                 "ModuleLine": 58,
@@ -125,7 +159,7 @@
                                 "SubInsts": [
                                     {
                                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_timing_control_sprite.v",
-                                        "InstLine": 209,
+                                        "InstLine": 208,
                                         "InstName": "u_select_visible_planes",
                                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_sprite_select_visible_planes.v",
                                         "ModuleLine": 58,
@@ -161,7 +195,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 425,
+                        "InstLine": 442,
                         "InstName": "u_command",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_command.v",
                         "ModuleLine": 57,
@@ -169,7 +203,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 464,
+                        "InstLine": 486,
                         "InstName": "u_cache",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_command_cache.v",
                         "ModuleLine": 57,
@@ -177,7 +211,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 497,
+                        "InstLine": 519,
                         "InstName": "u_vram_interface",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_vram_interface.v",
                         "ModuleLine": 58,
@@ -185,7 +219,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 539,
+                        "InstLine": 563,
                         "InstName": "u_color_palette",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_color_palette.v",
                         "ModuleLine": 58,
@@ -193,7 +227,7 @@
                         "SubInsts": [
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_color_palette.v",
-                                "InstLine": 473,
+                                "InstLine": 533,
                                 "InstName": "u_color_palette_ram",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_color_palette_ram.v",
                                 "ModuleLine": 58,
@@ -203,7 +237,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 569,
+                        "InstLine": 594,
                         "InstName": "u_upscan",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_upscan.v",
                         "ModuleLine": 60,
@@ -229,7 +263,7 @@
                     },
                     {
                         "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp.v",
-                        "InstLine": 590,
+                        "InstLine": 615,
                         "InstName": "u_video_out",
                         "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out.v",
                         "ModuleLine": 60,
@@ -237,7 +271,7 @@
                         "SubInsts": [
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out.v",
-                                "InstLine": 287,
+                                "InstLine": 289,
                                 "InstName": "u_double_buffer",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_double_buffer.v",
                                 "ModuleLine": 58,
@@ -263,7 +297,7 @@
                             },
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out.v",
-                                "InstLine": 321,
+                                "InstLine": 323,
                                 "InstName": "u_bilinear_r",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out_bilinear.v",
                                 "ModuleLine": 60,
@@ -271,7 +305,7 @@
                             },
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out.v",
-                                "InstLine": 330,
+                                "InstLine": 332,
                                 "InstName": "u_bilinear_g",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out_bilinear.v",
                                 "ModuleLine": 60,
@@ -279,7 +313,7 @@
                             },
                             {
                                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out.v",
-                                "InstLine": 339,
+                                "InstLine": 341,
                                 "InstName": "u_bilinear_b",
                                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/v9968/vdp_video_out_bilinear.v",
                                 "ModuleLine": 60,
@@ -291,25 +325,107 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 287,
-                "InstName": "u_dvi",
-                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/dvi_tx/dvi_tx.v",
-                "ModuleLine": 1072,
-                "ModuleName": "DVI_TX_Top",
+                "InstLine": 385,
+                "InstName": "u_hdmi_converter",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_converter/hdmi_converter.v",
+                "ModuleLine": 1,
+                "ModuleName": "hdmi_converter"
+            },
+            {
+                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
+                "InstLine": 433,
+                "InstName": "u_hdmi_tx",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                "ModuleLine": 1397,
+                "ModuleName": "hdmi_tx",
                 "SubInsts": [
                     {
-                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/dvi_tx/dvi_tx.v",
-                        "InstLine": 1103,
-                        "InstName": "rgb2dvi_inst",
-                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/dvi_tx/dvi_tx.v",
-                        "ModuleLine": 10,
-                        "ModuleName": "~rgb2dvi.DVI_TX_Top"
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1544,
+                        "InstName": "gen_intgen.u_delay",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 235,
+                        "ModuleName": "hdmi_tx_delay"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1598,
+                        "InstName": "gen_audio.u_audio",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 291,
+                        "ModuleName": "hdmi_tx_audiopacket_submodule",
+                        "SubInsts": [
+                            {
+                                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                                "InstLine": 473,
+                                "InstName": "u_fifo",
+                                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                                "ModuleLine": 126,
+                                "ModuleName": "hdmi_tx_scfifo"
+                            }
+                        ]
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1631,
+                        "InstName": "gen_info.u_info",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 544,
+                        "ModuleName": "hdmi_tx_infopacket_submodule"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1671,
+                        "InstName": "gen_data.u_data",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 840,
+                        "ModuleName": "hdmi_tx_dataisland_submodule"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1745,
+                        "InstName": "gen_enc[0].u",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 1037,
+                        "ModuleName": "hdmi_tx_tmds_encoder_submodule"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1745,
+                        "InstName": "gen_enc[1].u",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 1037,
+                        "ModuleName": "hdmi_tx_tmds_encoder_submodule"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1745,
+                        "InstName": "gen_enc[2].u",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 1037,
+                        "ModuleName": "hdmi_tx_tmds_encoder_submodule"
+                    },
+                    {
+                        "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "InstLine": 1766,
+                        "InstName": "u_ser",
+                        "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/hdmi_tx/src/hdmi_tx_gw_patched.vhd",
+                        "ModuleLine": 1249,
+                        "ModuleName": "hdmi_tx_pdiff_submodule"
                     }
                 ]
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 308,
+                "InstLine": 456,
+                "InstName": "u_i2s_receiver",
+                "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/i2s/ip_i2s_receiver.v",
+                "ModuleLine": 66,
+                "ModuleName": "ip_i2s_receiver"
+            },
+            {
+                "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
+                "InstLine": 473,
                 "InstName": "u_sdram",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/sdram/ip_sdram_tangnano20k_c.v",
                 "ModuleLine": 57,
@@ -317,7 +433,7 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 336,
+                "InstLine": 501,
                 "InstName": "u_led",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/ws2812_led/ip_ws2812_led.v",
                 "ModuleLine": 57,
@@ -325,7 +441,7 @@
             },
             {
                 "InstFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/tangnano20k_vdp_cartridge.v",
-                "InstLine": 350,
+                "InstLine": 515,
                 "InstName": "u_debugger",
                 "ModuleFile": "C:/Users/hra/Documents/github/HRA_product/V9968_Cartridge/fpga/V9968_Cartridge_TangNano20K/src/debugger/ip_debugger.v",
                 "ModuleLine": 57,

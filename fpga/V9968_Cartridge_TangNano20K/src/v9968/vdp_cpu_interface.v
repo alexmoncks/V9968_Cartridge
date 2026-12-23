@@ -67,6 +67,7 @@ module vdp_cpu_interface (
 	input	[7:0]		bus_wdata,
 	output	[7:0]		bus_rdata,
 	output				bus_rdata_en,
+	output				bus_write_done,
 
 	output	[17:0]		vram_address,
 	output				vram_write,
@@ -110,6 +111,7 @@ module vdp_cpu_interface (
 	input				status_hsync,				//	S#2 bit5
 	input				status_vsync,				//	S#2 bit6
 	input				status_transfer_ready,		//	S#2 bit7
+	input				color_write_hold,			//	1: R#44 書き込みを保留する (LMMC/HMMC/LFMC で TR=0)
 	input		[7:0]	status_color,				//	S#7
 	input		[8:0]	status_border_position,		//	S#8, S#9
 	input				vram_access_mask,			//	MXC
@@ -153,6 +155,11 @@ module vdp_cpu_interface (
 	output				reg_vram256k_mode,
 	output				reg_sprite16_mode,
 	output				reg_flat_interlace_mode,
+	output	[3:0]		reg_cpu_bank,
+	output	[3:0]		reg_bg_bank,
+	output	[3:0]		reg_sprite_bank,
+	output	[3:0]		reg_command_src_bank,
+	output	[3:0]		reg_command_dst_bank,
 
 	input	[1:0]		button,
 	output				pulse0,
@@ -169,7 +176,6 @@ module vdp_cpu_interface (
 	reg					ff_bus_ioreq;
 	reg					ff_bus_write;
 	reg					ff_bus_valid;
-	reg					ff_bus_ready;
 	reg		[7:0]		ff_bus_wdata;
 	reg		[7:0]		ff_status_register;
 
@@ -180,6 +186,7 @@ module vdp_cpu_interface (
 	reg					ff_port4;
 	wire				w_write;
 	wire				w_read;
+	wire				w_color_write_hold;
 	reg		[7:0]		ff_bus_rdata;
 	reg					ff_bus_rdata_en;
 	reg		[4:0]		ff_screen_mode;
@@ -233,6 +240,11 @@ module vdp_cpu_interface (
 	reg					ff_flat_interlace_mode;
 	reg					ff_force_highspeed;
 	reg					ff_v9958_mode;
+	reg		[3:0]		ff_cpu_bank;
+	reg		[3:0]		ff_bg_bank;
+	reg		[3:0]		ff_sprite_bank;
+	reg		[3:0]		ff_command_src_bank;
+	reg		[3:0]		ff_command_dst_bank;
 
 	reg					ff_2nd_access;
 	reg		[7:0]		ff_1st_byte;
@@ -240,11 +252,11 @@ module vdp_cpu_interface (
 	reg					ff_port3_write;
 	reg		[5:0]		ff_register_num;
 	reg		[17:0]		ff_vram_address;
-	reg					ff_vram_address_noinc;
 	wire	[17:0]		w_next_vram_address;
-	reg					ff_vram_address_write;		//	アドレス設定が書き込み用に設定されたかどうか
+	wire				w_set_vram_read_address;
 	reg					ff_vram_write;				//	実際のアクセスが書き込みアクセスかどうか
 	reg		[7:0]		ff_vram_wdata;
+	reg		[7:0]		ff_vram_read_buffer;
 	reg					ff_vram_address_inc;		//	アドレスインクリメント要求
 	reg					ff_vram_valid;
 	reg					ff_busy;
@@ -255,6 +267,7 @@ module vdp_cpu_interface (
 	wire				w_line_interrupt;
 	wire				w_frame_interrupt;
 	wire				w_command_end_interrupt;
+	wire				w_status_sprite_overmap;
 
 	reg		[1:0]		ff_button1 = 2'd0;
 	reg		[1:0]		ff_button2 = 2'd0;
@@ -295,9 +308,13 @@ module vdp_cpu_interface (
 			ff_port3		<= 1'b0;
 			ff_port4		<= 1'b0;
 			ff_bus_valid	<= 1'b0;
-			ff_bus_ready	<= 1'b1;
 		end
-		else if( bus_valid && ff_bus_ready ) begin
+		else if( ff_bus_valid ) begin
+			if( !ff_busy && !w_color_write_hold ) begin
+				ff_bus_valid <= 1'b0;
+			end
+		end
+		else if( bus_valid ) begin
 			ff_bus_ioreq	<= bus_ioreq;
 			ff_bus_write	<= bus_write;
 			ff_bus_wdata	<= bus_wdata;
@@ -307,18 +324,22 @@ module vdp_cpu_interface (
 			ff_port3		<= (!bus_address[2] &&  bus_address[1] &&  bus_address[0]);
 			ff_port4		<= ( bus_address[2] && !bus_address[1] && !bus_address[0]);
 			ff_bus_valid	<= 1'b1;
-			ff_bus_ready	<= 1'b0;
-		end
-		else begin
-			ff_bus_valid	<= 1'b0;
-			ff_bus_ready	<= bus_ioreq;
 		end
 	end
 
-	assign bus_ready	= ff_bus_ready & ~ff_busy;
+	assign bus_ready	= ~ff_bus_valid;
 
-	assign w_write		= ff_bus_valid &  ff_bus_write & ~ff_busy;
+	//	LMMC/HMMC/LFMC 実行中で TR=0 の間の R#44 書き込み (port#1 直接 / port#3 間接) は
+	//	受け付けを保留する。bus_write_done が遅れるので msx_slot が /WAIT を出し続ける。
+	assign w_color_write_hold = color_write_hold & ff_bus_valid & ff_bus_write &
+	                            ((ff_port1 & ff_2nd_access & ff_bus_wdata[7] & (ff_bus_wdata[5:0] == 6'd44)) |
+	                             (ff_port3 & (ff_register_pointer == 6'd44)));
+
+	assign w_write		= ff_bus_valid &  ff_bus_write & ~ff_busy & ~w_color_write_hold;
 	assign w_read		= ff_bus_valid & ~ff_bus_write & ~ff_busy;
+	assign bus_write_done = w_write;
+	assign w_set_vram_read_address = w_write && ff_port1 && ff_2nd_access &&
+	                                 ff_bus_wdata[7:6] == 2'b00;
 
 	// --------------------------------------------------------------------
 	//	VRAM Read/Write access
@@ -327,7 +348,6 @@ module vdp_cpu_interface (
 		if( !reset_n ) begin
 			ff_2nd_access			<= 1'b0;
 			ff_1st_byte				<= 8'd0;
-			ff_vram_address_write	<= 1'b0;
 			ff_register_write		<= 1'b0;
 			ff_port3_write			<= 1'b0;
 			ff_register_num			<= 6'd0;
@@ -348,7 +368,6 @@ module vdp_cpu_interface (
 					//	Set VRAM Address
 					ff_register_write		<= 1'b0;
 					ff_port3_write			<= 1'b0;
-					ff_vram_address_write	<= ff_bus_wdata[6];
 				end
 				else begin
 					ff_register_write		<= 1'b1;
@@ -400,55 +419,47 @@ module vdp_cpu_interface (
 	end
 
 	// ------------------------------------------------------------------------
-	//	write
-	//		ff_address_inc=1 --> ff_vram_valid=1 --> ff_busy=0
-	//	read
-	//		ff_vram_valid=1 --> vram_rdata_en=1 --> ff_address_inc=1 --> ff_busy=0
+	//	The VRAM address points to the next access. A read-address setup and
+	//	each port#0 read fetch the next byte into the shared data buffer.
 	always @( posedge clk ) begin
 		if( !reset_n ) begin
 			ff_vram_valid		<= 1'b0;
 			ff_vram_write		<= 1'b0;
 			ff_vram_wdata		<= 8'd0;
+			ff_vram_read_buffer	<= 8'd0;
 			ff_vram_address_inc	<= 1'b0;
 			ff_busy				<= 1'b0;
 		end
-		else if( vram_rdata_en ) begin
-			ff_vram_address_inc	<= 1'b1;
-		end
-		else if( ff_vram_valid ) begin
-			if( vram_ready ) begin
+		else begin
+			ff_vram_address_inc <= 1'b0;
+			if( ff_vram_valid && vram_ready ) begin
 				ff_vram_valid		<= 1'b0;
 				if( ff_vram_write ) begin
-					ff_busy			<= 1'b0;
+					ff_vram_address_inc <= 1'b1;
 				end
 			end
-		end
-		else if( ff_vram_address_inc ) begin
-			ff_vram_address_inc	<= 1'b0;
-			if( ff_vram_write && !vram_access_mask ) begin
-				//	Write Access
-				ff_vram_valid	<= 1'b1;
+			if( vram_rdata_en ) begin
+				ff_vram_read_buffer <= vram_rdata;
+				ff_vram_address_inc <= 1'b1;
 			end
-			else begin
-				//	Read access or vram_access_mask
-				ff_busy			<= 1'b0;
+			if( ff_vram_address_inc ) begin
+				ff_busy <= 1'b0;
 			end
-		end
-		else if( w_write && ff_port0 ) begin
-			//	VRAM write access
-			ff_vram_valid		<= 1'b0;
-			ff_vram_write		<= 1'b1;
-			ff_vram_wdata		<= ff_bus_wdata;
-			ff_vram_address_inc <= 1'b1;
-			ff_busy				<= 1'b1;
-		end
-		else if( w_read && ff_port0 ) begin
-			//	VRAM read access
-			ff_vram_valid		<= 1'b1;
-			ff_vram_write		<= 1'b0;
-			ff_vram_wdata		<= 8'd0;
-			ff_vram_address_inc <= 1'b0;
-			ff_busy				<= 1'b1;
+			if( w_write && ff_port0 ) begin
+				ff_vram_valid		<= ~vram_access_mask;
+				ff_vram_write		<= 1'b1;
+				ff_vram_wdata		<= ff_bus_wdata;
+				ff_vram_read_buffer	<= ff_bus_wdata;
+				ff_busy				<= 1'b1;
+				if( vram_access_mask ) begin
+					ff_vram_address_inc <= 1'b1;
+				end
+			end
+			else if( w_set_vram_read_address || (w_read && ff_port0) ) begin
+				ff_vram_valid		<= 1'b1;
+				ff_vram_write		<= 1'b0;
+				ff_busy				<= 1'b1;
+			end
 		end
 	end
 
@@ -456,14 +467,10 @@ module vdp_cpu_interface (
 
 	always @( posedge clk ) begin
 		if( !reset_n ) begin
-			ff_vram_address			<= 18'd0;
-			ff_vram_address_noinc	<= 1'b0;
+			ff_vram_address <= 18'd0;
 		end
 		else if( ff_vram_address_inc ) begin		//	1clock pulse
-			if( ff_vram_address_noinc ) begin
-				ff_vram_address_noinc	<= 1'b0;
-			end
-			else if( (ff_screen_mode[4:3] == 2'b00) || !ff_vram_type ) begin
+			if( (ff_screen_mode[4:3] == 2'b00) || !ff_vram_type ) begin
 				ff_vram_address[13:0]	<= w_next_vram_address[13:0];
 			end
 			else if( !ff_v9958_mode ) begin
@@ -493,13 +500,11 @@ module vdp_cpu_interface (
 					begin
 						ff_vram_address[7:0]	<= ff_1st_byte;
 						ff_vram_address[13:8]	<= ff_bus_wdata[5:0];
-						ff_vram_address_noinc	<= 1'b0;
 					end
 				2'd1:			//	Set VRAM Write Address
 					begin
 						ff_vram_address[7:0]	<= ff_1st_byte;
 						ff_vram_address[13:8]	<= ff_bus_wdata[5:0];
-						ff_vram_address_noinc	<= 1'b1;
 					end
 				default:
 					begin
@@ -557,6 +562,11 @@ module vdp_cpu_interface (
 			ff_command_end_interrupt_enable <= 1'b0;
 			ff_flat_interlace_mode <= 1'b0;
 			ff_v9958_mode <= 1'b1;
+			ff_cpu_bank <= 4'd0;
+			ff_bg_bank <= 4'd0;
+			ff_sprite_bank <= 4'd0;
+			ff_command_src_bank <= 4'd0;
+			ff_command_dst_bank <= 4'd0;
 		end
 		else if( ff_register_write ) begin
 			case( ff_register_num )
@@ -672,7 +682,7 @@ module vdp_cpu_interface (
 				begin
 					ff_interrupt_line <= ff_1st_byte;
 				end
-			8'd20:	//	R#20 = [S16][EVR][ECOM][EPAL][SCOL][ILNS][SVNS][HS]
+			8'd20:	//	R#20 = [S16][CEIE][FIL][EPAL][SP3][ILNS][SVNS][HS]
 				begin
 					if( !ff_lock_extregs ) begin
 						ff_command_high_speed_mode <= ff_1st_byte[0];
@@ -696,6 +706,11 @@ module vdp_cpu_interface (
 							ff_sprite_pattern_generator_table_base[17] <= 1'b0;
 							ff_color_table_base[17] <= 1'b0;
 							ff_sprite_attribute_table_base[17] <= 1'b0;
+							ff_cpu_bank <= 4'd0;
+							ff_bg_bank <= 4'd0;
+							ff_sprite_bank <= 4'd0;
+							ff_command_src_bank <= 4'd0;
+							ff_command_dst_bank <= 4'd0;
 						end
 					end
 				end
@@ -703,14 +718,16 @@ module vdp_cpu_interface (
 				begin
 					ff_vertical_offset <= ff_1st_byte;
 				end
-			8'd25:	//	R#25 = [N/A][CMD][N/A][YAE][YJK][N/A][MSK][SP2]
+			8'd25:	//	R#25 = [SPS][CMD][N/A][YAE][YJK][N/A][MSK][SP2]
 				begin
 					ff_scroll_planes <= ff_1st_byte[0];
 					ff_left_mask <= ff_1st_byte[1];
 					ff_yjk_mode <= ff_1st_byte[3];
 					ff_yae_mode <= ff_1st_byte[4];
 					ff_command_enable <= ff_1st_byte[6];
-					ff_sprite_priority_shuffle <= ff_1st_byte[7];
+					if( !ff_lock_extregs && !ff_v9958_mode ) begin
+						ff_sprite_priority_shuffle <= ff_1st_byte[7];
+					end
 				end
 			8'd26:	//	R#26 = [N/A][N/A][HO8][HO7][HO6][HO5][HO4][HO3]
 				begin
@@ -719,6 +736,26 @@ module vdp_cpu_interface (
 			8'd27:	//	R#27 = [N/A][N/A][N/A][N/A][N/A][HO2][HO1][HO0]
 				begin
 					ff_horizontal_offset_l <= ff_1st_byte[2:0];
+				end
+			8'd28:	//	R#28 = [N/A][N/A][N/A][N/A][CB3][CB2][CB1][CB0]	CPU access VRAM bank (A21..A18)
+				begin
+					if( !ff_lock_extregs && !ff_v9958_mode ) begin
+						ff_cpu_bank <= ff_1st_byte[3:0];
+					end
+				end
+			8'd29:	//	R#29 = [SB3][SB2][SB1][SB0][BB3][BB2][BB1][BB0]	Sprite / Background VRAM bank
+				begin
+					if( !ff_lock_extregs && !ff_v9958_mode ) begin
+						ff_bg_bank <= ff_1st_byte[3:0];
+						ff_sprite_bank <= ff_1st_byte[7:4];
+					end
+				end
+			8'd30:	//	R#30 = [DB3][DB2][DB1][DB0][SB3][SB2][SB1][SB0]	VDP command destination / source VRAM bank
+				begin
+					if( !ff_lock_extregs && !ff_v9958_mode ) begin
+						ff_command_src_bank <= ff_1st_byte[3:0];
+						ff_command_dst_bank <= ff_1st_byte[7:4];
+					end
 				end
 			default:
 				begin
@@ -802,9 +839,13 @@ module vdp_cpu_interface (
 	//	Read data latch
 	// --------------------------------------------------------------------
 
+	//	F=1 の間は S#0 bit6 (5S) を 0 として読ませる (bit6 = 5S AND NOT F)。
+	//	映像期間中に立った 5S を VSYNC 割り込み処理から見せない (Dragon Quest II のタイトル対策)。
+	assign w_status_sprite_overmap	= sprite_overmap & ~ff_frame_interrupt;
+
 	always @( posedge clk ) begin
 		case( ff_status_register_pointer )
-		4'd0:		ff_status_register <= { ff_frame_interrupt, sprite_overmap, sprite_collision, sprite_overmap_id };
+		4'd0:		ff_status_register <= { ff_frame_interrupt, w_status_sprite_overmap, sprite_collision, sprite_overmap_id };
 		4'd1:		ff_status_register <= { 2'd0, ff_v9958_mode ? c_v9958id: c_v9968id, ff_line_interrupt };
 		4'd2:		ff_status_register <= { status_transfer_ready, status_vsync, status_hsync, status_border_detect, 2'b11, status_field, status_command_execute };
 		4'd3:		ff_status_register <= sprite_collision_x[7:0];
@@ -822,22 +863,22 @@ module vdp_cpu_interface (
 		if( !reset_n ) begin
 			ff_bus_rdata_en		<= 1'b0;
 		end
-		else if( vram_rdata_en ) begin
-			if( vram_access_mask ) begin
-				ff_bus_rdata		<= 8'b11111111;
-			end
-			else begin
-				ff_bus_rdata		<= vram_rdata;
-			end
-			ff_bus_rdata_en		<= 1'b1;
-		end
 		else if( w_read ) begin
 			if( ff_port0 ) begin
-				ff_bus_rdata	<= 8'b11111111;
-				ff_bus_rdata_en	<= 1'b0;
+				ff_bus_rdata	<= vram_access_mask ? 8'hFF : ff_vram_read_buffer;
+				ff_bus_rdata_en	<= 1'b1;
 			end
 			else if( ff_port1 ) begin
-				ff_bus_rdata	<= ff_status_register;
+				//	ACK と同時に返す F/FH は、1クロック前のステータスではなく現在のフラグを使う。
+				if( ff_status_register_pointer == 4'd0 ) begin
+					ff_bus_rdata <= { ff_frame_interrupt, ff_status_register[6] & ~ff_frame_interrupt, ff_status_register[5:0] };
+				end
+				else if( ff_status_register_pointer == 4'd1 ) begin
+					ff_bus_rdata <= { ff_status_register[7:1], ff_line_interrupt };
+				end
+				else begin
+					ff_bus_rdata <= ff_status_register;
+				end
 				ff_bus_rdata_en	<= 1'b1;
 			end
 			else if( ff_port4 ) begin
@@ -872,51 +913,38 @@ module vdp_cpu_interface (
 			ff_command_end_interrupt	<= 1'b0;
 			ff_lock_extregs				<= 1'b1;
 		end
-		else if( w_read && ff_port1 ) begin
-			if( ff_status_register_pointer == 4'd0 ) begin
-				//	Clear frame interrupt flag
-				ff_frame_interrupt <= 1'b0;
-			end
-			else if( ff_status_register_pointer == 4'd1 ) begin
-				//	Clear line interrupt flag
-				ff_line_interrupt <= 1'b0;
-			end
-		end
-		else if( w_write && ff_port4 ) begin
-			if( ff_bus_wdata[0] == 1'b1 ) begin
-				//	Clear frame interrupt flag
-				ff_frame_interrupt <= 1'b0;
-			end
-			if( ff_bus_wdata[1] == 1'b1 ) begin
-				//	Clear line interrupt flag
-				ff_line_interrupt <= 1'b0;
-			end
-			if( ff_bus_wdata[2] == 1'b1 ) begin
-				//	Clear command end interrupt flag
-				ff_command_end_interrupt <= 1'b0;
-			end
-			ff_lock_extregs <= ff_bus_wdata[7];
-		end
 		else begin
-			if( intr_frame ) begin
-				//	Happend line interrupt
-				ff_frame_interrupt <= 1'b1;
+			if( w_write && ff_port4 ) begin
+				ff_lock_extregs <= ff_bus_wdata[7];
 			end
 
-			if( clear_line_interrupt || intr_frame ) begin
-				ff_line_interrupt <= 1'b0;
+			if( intr_frame ) begin
+				ff_frame_interrupt <= 1'b1;
 			end
-			else if( ff_register_write && (ff_register_num == 6'd0 || ff_register_num == 6'd19) ) begin
+			else if( (w_read && ff_port1 && ff_status_register_pointer == 4'd0) ||
+			         (w_write && ff_port4 && ff_bus_wdata[0]) ) begin
+				ff_frame_interrupt <= 1'b0;
+			end
+
+			//	IE1=0 の間は VSYNC で古い FH をクリアし、IE1=1 の保留中 FH は ACK まで保持する。
+			//	R#0/R#19 の書き込みでも FH をクリアする (ZANAC EX, Space Manbow)。
+			if( ((clear_line_interrupt || intr_frame) && !ff_line_interrupt_enable) ||
+			    (ff_register_write && (ff_register_num == 6'd0 || ff_register_num == 6'd19)) ) begin
 				ff_line_interrupt <= 1'b0;
 			end
 			else if( intr_line ) begin
-				//	Happend line interrupt
 				ff_line_interrupt <= 1'b1;
+			end
+			else if( (w_read && ff_port1 && ff_status_register_pointer == 4'd1) ||
+			         (w_write && ff_port4 && ff_bus_wdata[1]) ) begin
+				ff_line_interrupt <= 1'b0;
 			end
 
 			if( intr_command_end ) begin
-				//	Happend line interrupt
 				ff_command_end_interrupt <= 1'b1;
+			end
+			else if( w_write && ff_port4 && ff_bus_wdata[2] ) begin
+				ff_command_end_interrupt <= 1'b0;
 			end
 		end
 	end
@@ -989,4 +1017,9 @@ module vdp_cpu_interface (
 	assign reg_vram256k_mode						= ~ff_v9958_mode;
 	assign reg_sprite16_mode						= ff_sprite16_mode;
 	assign reg_flat_interlace_mode					= ff_flat_interlace_mode;
+	assign reg_cpu_bank								= ff_cpu_bank;
+	assign reg_bg_bank								= ff_bg_bank;
+	assign reg_sprite_bank							= ff_sprite_bank;
+	assign reg_command_src_bank						= ff_command_src_bank;
+	assign reg_command_dst_bank						= ff_command_dst_bank;
 endmodule

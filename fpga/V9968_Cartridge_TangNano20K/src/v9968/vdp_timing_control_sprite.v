@@ -75,7 +75,6 @@ module vdp_timing_control_sprite (
 	output		[1:0]	display_color_transparent,
 	output				display_color_en,
 
-	input		[2:0]	horizontal_offset_l,
 	input				clear_sprite_collision,
 	output				sprite_collision,
 	input				clear_sprite_collision_xy,
@@ -158,8 +157,8 @@ module vdp_timing_control_sprite (
 			reg_screen_mode == c_mode_g5 ||
 			reg_screen_mode == c_mode_g6 ||
 			reg_screen_mode == c_mode_g7 );
-	assign w_screen_pos_x[13:4]	= screen_pos_x[13:4] - { 7'd0, horizontal_offset_l };
-	assign w_screen_pos_x[ 3:0]	= screen_pos_x[ 3:0];
+	//	スプライトの VRAM 読み出し枠は、BG と同じく R#27 に関係なく固定
+	assign w_screen_pos_x		= screen_pos_x;
 
 	// --------------------------------------------------------------------
 	//	Active period
@@ -223,6 +222,7 @@ module vdp_timing_control_sprite (
 		.selected_plane_num							( w_selected_plane_num						),
 		.selected_attribute							( w_selected_attribute						),
 		.selected_count								( w_selected_count							),
+		.selected_pixel_pos_y						(											),
 		.start_info_collect							( w_start_info_collect						),
 		.clear_sprite_overmap						( clear_sprite_overmap						),
 		.sprite_overmap_enable					( sprite_overmap_enable				),
@@ -288,7 +288,7 @@ module vdp_timing_control_sprite (
 		.reset_n									( reset_n									),
 		.clk										( clk										),
 		.screen_pos_x								( screen_pos_x								),
-		.pixel_pos_y								( pixel_pos_y								),
+		.screen_pos_y								( screen_pos_y								),
 		.screen_v_active							( screen_v_active							),
 		.sprite_mode2								( w_sprite_mode2							),
 		.clear_sprite_collision						( clear_sprite_collision					),

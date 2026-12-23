@@ -37,8 +37,10 @@ class Vram:
 
 
 def lop(op, src, dst):
-    """src may be the full CLR byte (LINE, LRMM outside the window): vdp_command.v
-    tests TIMP transparency on all 8 bits and writes the low nibble (put masks)."""
+    """src may be the full CLR byte (LINE, LRMM outside the window): since HRA!'s
+    v0.99.7 vdp_command.v masks it to the pixel width (4 bits here) before the
+    logical operation, so TIMP tests only the low nibble, as on the V9938."""
+    src &= 15
     t = op & 8
     if t and src == 0:
         return dst
@@ -74,13 +76,15 @@ def model_line(vr, c):
     nyb = ((nx - 1) & 0x7FF) >> 1
     for i in range(nx + 1):
         vr.put(x, y, lop(c["lop"], c["clr"] & 0xFF, vr.get(x, y)))
-        # vdp_command.v ends LINE after this dot when NX is reached, when the
-        # next DX would leave 0..255 (checked even if X does not step), or when
-        # moving up from DY = 0
-        if i == nx or (x == 0 if c["dix"] else x == 255) or (c["diy"] and y == 0):
-            break
         nb = nyb - ny
         shift = nb < 0
+        # vdp_command.v ends LINE after this dot when NX is reached, when the
+        # next DX would leave 0..255 (checked even if X does not step), or when
+        # the next step would move up from DY = 0 (since HRA!'s v0.99.7 an
+        # X-major line keeps running along DY = 0 until it would step in Y)
+        if i == nx or (x == 0 if c["dix"] else x == 255) or \
+                (c["diy"] and y == 0 and (maj or shift)):
+            break
         nyb = nb + nx if shift else nb
         if maj:
             y += syd

@@ -110,6 +110,11 @@ module vdp_timing_control_ssg (
 	localparam			c_intr_line_timing		= 13'd4864;
 	localparam			c_intr_frame_timing192	= 10'd191;
 	localparam			c_intr_frame_timing212	= 10'd211;
+	localparam			c_refresh_pos0			= 13'd192;
+	localparam			c_refresh_pos1			= 13'd288;
+	localparam			c_refresh_pos2			= 13'd384;
+	localparam			c_refresh_pos3			= 13'd480;
+	localparam			c_refresh_pos4			= 13'd576;		//	V blanking only
 	reg			[11:0]	ff_h_count;
 	reg			[12:0]	ff_half_count;
 	reg			[ 9:0]	ff_v_count;					/* synthesis syn_preserve = 1 */
@@ -132,9 +137,8 @@ module vdp_timing_control_ssg (
 	reg					ff_sprite_overmap_v_active;
 	wire				w_intr_line_timing;
 	wire				w_intr_frame_timing;
-	reg			[2:0]	ff_horizontal_offset_l;
-	reg			[8:3]	ff_horizontal_offset_h;
 	reg					ff_vram_refresh;
+	wire				w_vram_refresh_timing;
 	reg			[3:0]	ff_blink_counter;
 	reg			[3:0]	ff_blink_base;				//	10 frame counter
 	wire				w_10frame;
@@ -147,26 +151,16 @@ module vdp_timing_control_ssg (
 	reg					ff_vsync;
 	reg					ff_clear_line_interrupt;
 	reg					ff_intr_line;
-
 	assign w_half_line_shift	= ff_field & (reg_interlace_mode | reg_flat_interlace_mode);
 
 	// --------------------------------------------------------------------
-	//	Latch horizontal scroll register
+	//	Horizontal scroll registers
+	//		R#26/R#27 are not latched; the register values are used directly.
+	//		BG VRAM fetch timing is fixed, so R#26 takes effect from the next fetch
+	//		and R#27 (output delay) from the current output, like V9958.
 	// --------------------------------------------------------------------
-	always @( posedge clk ) begin
-		if( !reset_n ) begin
-			ff_horizontal_offset_l <= 3'd0;
-			ff_horizontal_offset_h <= 6'd0;
-		end
-		else if( (w_screen_pos_x[13:4] - { 7'd0, reg_horizontal_offset_l }) == 10'h3FF &&
-				  w_screen_pos_x[3:0] == 4'hF ) begin
-			ff_horizontal_offset_l <= reg_horizontal_offset_l;
-			ff_horizontal_offset_h <= reg_horizontal_offset_h;
-		end
-	end
-
-	assign horizontal_offset_l	= ff_horizontal_offset_l;
-	assign horizontal_offset_h	= ff_horizontal_offset_h;
+	assign horizontal_offset_l	= reg_horizontal_offset_l;
+	assign horizontal_offset_h	= reg_horizontal_offset_h;
 
 	// --------------------------------------------------------------------
 	//	Horizontal Counter
@@ -209,11 +203,25 @@ module vdp_timing_control_ssg (
 		end
 	end
 
+	// --------------------------------------------------------------------
+	//	SDRAM auto refresh
+	//		Assumes an SDRAM that needs 4096 REF / 64ms.
+	//		4 REF per line (5 REF in V blanking): 60Hz ≈ 4211 REF / 64ms, 50Hz ≈ 4344 REF / 64ms.
+	//		half_count 0..623 has no BG/sprite fetch (BG fetch starts at 624, and the sprite
+	//		info collection ends by 5458 even with 16 planes), so REF is placed there.
+	//		Positions must be multiples of 16 so they line up with c_timming_a.
+	// --------------------------------------------------------------------
+	assign w_vram_refresh_timing	= (ff_half_count == c_refresh_pos0) ||
+									  (ff_half_count == c_refresh_pos1) ||
+									  (ff_half_count == c_refresh_pos2) ||
+									  (ff_half_count == c_refresh_pos3) ||
+									  (ff_half_count == c_refresh_pos4 && !ff_v_active);
+
 	always @( posedge clk ) begin
 		if( !reset_n ) begin
 			ff_vram_refresh <= 1'b0;
 		end
-		else if( ff_half_count == { 10'd48, 3'd0 } ) begin
+		else if( w_vram_refresh_timing ) begin
 			ff_vram_refresh <= 1'b1;
 		end
 		else begin
@@ -339,7 +347,7 @@ module vdp_timing_control_ssg (
 	assign w_screen_pos_x		= { 1'b0, ff_half_count   } - c_left_pos;
 	assign w_screen_pos_y		= { 1'b0, ff_v_count_clone[9:1] } - ff_top_line + { 6'd0, ~reg_display_adjust[7], reg_display_adjust[6:4] };
 
-	assign w_pixel_pos_x		= w_screen_pos_x[12:4] + { ff_horizontal_offset_h, 3'd0 };
+	assign w_pixel_pos_x		= w_screen_pos_x[12:4] + { reg_horizontal_offset_h, 3'd0 };
 	assign w_pixel_pos_y		= w_screen_pos_y[ 7:0] + reg_vertical_offset;
 
 	// --------------------------------------------------------------------

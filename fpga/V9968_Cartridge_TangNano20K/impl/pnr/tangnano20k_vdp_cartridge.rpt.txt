@@ -12,27 +12,27 @@
   <Part Number>: GW2AR-LV18QN88C8/I7
   <Device>: GW2AR-18
   <Device Version>: C
-  <Created Time>:Sun Oct  4 07:34:38 2026
+  <Created Time>:Wed Dec  2 22:58:24 2026
 
 
 2. PnR Details
 
   Running placement:
-    Placement Phase 0: CPU time = 0h 0m 5s, Elapsed time = 0h 0m 5s
-    Placement Phase 1: CPU time = 0h 0m 0.596s, Elapsed time = 0h 0m 0.596s
-    Placement Phase 2: CPU time = 0h 0m 13s, Elapsed time = 0h 0m 13s
-    Placement Phase 3: CPU time = 0h 0m 8s, Elapsed time = 0h 0m 8s
-    Total Placement: CPU time = 0h 0m 26s, Elapsed time = 0h 0m 26s
+    Placement Phase 0: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
+    Placement Phase 1: CPU time = 0h 0m 0.696s, Elapsed time = 0h 0m 0.696s
+    Placement Phase 2: CPU time = 0h 0m 17s, Elapsed time = 0h 0m 17s
+    Placement Phase 3: CPU time = 0h 0m 9s, Elapsed time = 0h 0m 9s
+    Total Placement: CPU time = 0h 0m 34s, Elapsed time = 0h 0m 34s
  Running routing:
-    Routing Phase 0: CPU time = 0h 0m 0.011s, Elapsed time = 0h 0m 0.011s
-    Routing Phase 1: CPU time = 0h 0m 0.6s, Elapsed time = 0h 0m 0.6s
-    Routing Phase 2: CPU time = 0h 0m 30s, Elapsed time = 0h 0m 30s
+    Routing Phase 0: CPU time = 0h 0m 0.014s, Elapsed time = 0h 0m 0.013s
+    Routing Phase 1: CPU time = 0h 0m 0.789s, Elapsed time = 0h 0m 0.789s
+    Routing Phase 2: CPU time = 0h 2m 4s, Elapsed time = 0h 2m 4s
     Routing Phase 3: CPU time = 0h 0m 0s, Elapsed time = 0h 0m 0s
-    Total Routing: CPU time = 0h 0m 31s, Elapsed time = 0h 0m 31s
+    Total Routing: CPU time = 0h 2m 5s, Elapsed time = 0h 2m 5s
  Generate output files:
     CPU time = 0h 0m 2s, Elapsed time = 0h 0m 2s
 
- Total Time and Memory Usage: CPU time = 0h 0m 58s, Elapsed time = 0h 0m 58s, Peak memory usage = 766MB
+ Total Time and Memory Usage: CPU time = 0h 2m 40s, Elapsed time = 0h 2m 40s, Peak memory usage = 688MB
 
 
 3. Resource Usage Summary
@@ -40,25 +40,26 @@
   --------------------------------------------------------------------------------
   Resources                   | Usage                               | Utilization
   --------------------------------------------------------------------------------
-  Logic                       | 13130/20736                         |  64%
-    --LUT,ALU,ROM16           | 13034(10660 LUT, 2374 ALU, 0 ROM16) | -
-    --SSRAM(RAM16)            | 16                                  | -
-  Register                    | 7863/15915                          |  50%
+  Logic                       | 17308/20736                         |  84%
+    --LUT,ALU,ROM16           | 17176(14682 LUT, 2494 ALU, 0 ROM16) | -
+    --SSRAM(RAM16)            | 22                                  | -
+  Register                    | 9420/15915                          |  60%
     --Logic Register as Latch | 0/15552                             |  0%
-    --Logic Register as FF    | 7792/15552                          |  51%
+    --Logic Register as FF    | 9342/15552                          |  61%
     --I/O Register as Latch   | 0/363                               |  0%
-    --I/O Register as FF      | 71/363                              |  20%
-  CLS                         | 9137/10368                          |  89%
-  I/O Port                    | 39/66                               |  60%
-  I/O Buf                     | 33                                  | -
-    --Input Buf               | 16                                  | -
-    --Output Buf              | 9                                   | -
-    --Inout Buf               | 8                                   | -
+    --I/O Register as FF      | 78/363                              |  22%
+  CLS                         | 9904/10368                          |  96%
+  I/O Port                    | 45/66                               |  69%
+  I/O Buf                     | 43                                  | -
+    --Input Buf               | 20                                  | -
+    --Output Buf              | 14                                  | -
+    --Inout Buf               | 9                                   | -
   IOLOGIC                     | 8/121                               | 7%
     --OSER10                  | 4
-  BSRAM                       | 22/46                               | 48%
-    --SP                      | 4
-    --SDPB                    | 17
+  BSRAM                       | 36/46                               | 79%
+    --SP                      | 5
+    --SDPB                    | 26
+    --SDPX9B                  | 4
     --pROMX9                  | 1
   DSP                         | 9/24                                | 38%
     --PADD9                   | 3
@@ -78,7 +79,7 @@
   bank 0   | 4/8         | 50%         
   bank 1   | 7/9         | 78%         
   bank 2   | 0/4         | 0%          
-  bank 3   | 6/17        | 36%         
+  bank 3   | 16/17       | 95%         
   bank 4   | 8/8         | 100%        
   bank 5   | 7/10        | 70%         
   bank 6   | 6/9         | 67%         
@@ -91,9 +92,9 @@
   ------------------------------------------
   Clock Resource| Usage         | Utilization 
   ------------------------------------------
-  PRIMARY       | 6/8           | 75%
+  PRIMARY       | 7/8           | 88%
   LW            | 8/8           | 100%
-  GCLK_PIN      | 3/5           | 60%
+  GCLK_PIN      | 4/5           | 80%
   CLKDIV        | 1/8           | 13%
   rPLL          | 2/2           | 100%
   ==========================================
@@ -105,21 +106,21 @@
   Signal         | Global Clock   | Location
   -------------------------------------------
   clk14m_d       | PRIMARY        |  BR BL
+  clk143m        | PRIMARY        |  BR
   clk85m         | PRIMARY        |  TR TL BR BL
   O_sdram_clk_d  | PRIMARY        |  TR TL
-  clk42g         | PRIMARY        |  TL BL
-  clk42m         | PRIMARY        |  TL BR BL
-  u_v9968/w_h_count[0]| PRIMARY        |  BR BL
+  clk42m         | PRIMARY        |  TR TL BR BL
+  clk28m         | PRIMARY        |  BR BL
+  u_geo3d/u_engine/eya_16_10| PRIMARY        |  TR
   ff_reset_n2    | LW             |  -
   ff_reset2_n2   | LW             |  -
-  ff_reset3_n2   | LW             |  -
   n18_6          | LW             |  -
-  u_geo3d/u_engine/n26435_3| LW             |  -
-  u_geo3d/u_engine/fcur_87_9| LW             |  -
-  u_geo3d/u_engine/n15513_9| LW             |  -
-  u_v9968/u_command/ff_start| LW             |  -
-  clk215m        | HCLK           | BANK4_BANK5_HCLK1
-  clk85m         | HCLK           | BANK2_BANK3_HCLK0
+  u_geo3d/rst_e  | LW             |  -
+  u_geo3d/u_engine/n28383_6| LW             |  -
+  u_geo3d/u_engine/z_core_addr_4_10| LW             |  -
+  u_v9968/u_timing_control/u_sprite/ff_active| LW             |  -
+  u_i2s_receiver/n94_10| LW             |  -
+  clk143m        | HCLK           | BANK4_BANK5_HCLK0
   ===========================================
 
 
@@ -142,23 +143,25 @@ slot_a[4]         | -         | 41/4          | Y          | in    | IOB43[A] | 
 slot_a[5]         | -         | 48/3          | Y          | in    | IOR49[B] | -               | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 slot_a[6]         | -         | 49/3          | Y          | in    | IOR49[A] | -               | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 slot_a[7]         | -         | 17/6          | Y          | in    | IOL49[A] | -               | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
-dipsw[0]          | -         | 53/3          | Y          | in    | IOR38[B] | DOUT/WE_N       | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
-dipsw[1]          | -         | 52/3          | Y          | in    | IOR39[A] | SCLK            | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+dipsw[0]          | -         | 53/3          | Y          | in    | IOR38[B] | DOUT/WE_N       | LVTTL33    | NA    | NONE      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+dipsw[1]          | -         | 52/3          | Y          | in    | IOR39[A] | SCLK            | LVTTL33    | NA    | NONE      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 button[0]         | -         | 88/3          | Y          | in    | IOR30[A] | MODE0           | LVTTL33    | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 button[1]         | -         | 87/3          | Y          | in    | IOR30[B] | MODE1           | LVTTL33    | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+i2s_bclk          | -         | 56/3          | Y          | in    | IOR36[A] | SO/D1           | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+i2s_lrclk         | -         | 55/3          | Y          | in    | IOR36[B] | SSPI_CS_N/D0    | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+i2s_din           | -         | 54/3          | Y          | in    | IOR38[A] | DIN/CLKHOLD_N   | LVTTL33    | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
+i2s_en            | -         | 51/3          | Y          | in    | IOR45[A] | RPLL2_T_in      | LVTTL33    | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 slot_wait         | -         | 72/1          | Y          | out   | IOT40[B] | -               | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
 slot_intr         | -         | 71/1          | Y          | out   | IOT44[A] | -               | LVTTL33    | 8     | DOWN      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
 slot_data_dir     | -         | 19/6          | Y          | out   | IOL51[A] | -               | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
 oe_n              | -         | 20/6          | Y          | out   | IOL51[B] | -               | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
 ws2812_led        | -         | 79/0          | Y          | out   | IOT27[B] | GCLKC_0         | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
-tmds_clk_p        | tmds_clk_n | 33/5          | Y          | out   | IOB24[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_clk_n        | tmds_clk_p | 34/5          | Y          | out   | IOB24[B] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[0]       | tmds_d_n[0] | 35/4          | Y          | out   | IOB30[A] | GCLKT_4         | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[1]       | tmds_d_n[1] | 37/4          | Y          | out   | IOB34[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[2]       | tmds_d_n[2] | 39/4          | Y          | out   | IOB40[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_n[0]       | tmds_d_p[0] | 36/4          | Y          | out   | IOB30[B] | GCLKC_4         | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_n[1]       | tmds_d_p[1] | 38/4          | Y          | out   | IOB34[B] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_n[2]       | tmds_d_p[2] | 40/4          | Y          | out   | IOB40[B] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+mspi_cs           | -         | 60/3          | Y          | out   | IOR34[A] | MCS_N/D5        | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
+mspi_clk          | -         | 59/3          | Y          | out   | IOR34[B] | MCLK/D4         | LVTTL33    | 8     | DOWN      | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
+tmds_clk_p        | -         | 33/5          | Y          | out   | IOB24[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[0]       | -         | 35/4          | Y          | out   | IOB30[A] | GCLKT_4         | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[1]       | -         | 37/4          | Y          | out   | IOB34[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[2]       | -         | 39/4          | Y          | out   | IOB40[A] | -               | LVDS25     | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
 O_sdram_clk       | -         | p73/2         | -          | out   | IOR11[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_cke       | -         | p18/7         | -          | out   | IOL13[A] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_cs_n      | -         | p22/7         | -          | out   | IOL14[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
@@ -190,6 +193,10 @@ slot_d[4]         | -         | 85/0          | Y          | io    | IOT4[B]  | 
 slot_d[5]         | -         | 75/1          | Y          | io    | IOT34[A] | -               | LVTTL33    | 8     | UP        | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
 slot_d[6]         | -         | 74/1          | Y          | io    | IOT34[B] | -               | LVTTL33    | 8     | UP        | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
 slot_d[7]         | -         | 73/1          | Y          | io    | IOT40[A] | -               | LVTTL33    | 8     | UP        | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
+mspi_hold         | -         | 63/3          | Y          | io    | IOR29[A] | GCLKT_3         | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
+mspi_wp           | -         | 57/3          | Y          | io    | IOR35[A] | FASTRD_N/D3     | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
+mspi_do           | -         | 62/3          | Y          | io    | IOR33[A] | MI/D7           | LVTTL33    | 8     | UP        | NA        | NONE       | OFF        | NA         | OFF             | NA            | 3.3       
+mspi_di           | -         | 61/3          | Y          | io    | IOR33[B] | MO/D6           | LVTTL33    | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
 IO_sdram_dq[0]    | -         | p1/7          | -          | io    | IOL3[A]  | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 IO_sdram_dq[1]    | -         | p2/7          | -          | io    | IOL3[B]  | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 IO_sdram_dq[2]    | -         | p5/7          | -          | io    | IOL8[A]  | LPLL1_T_fb      | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
@@ -258,14 +265,14 @@ Loc./Bank| Signal            | Dir.  | Site     | CFG             | IO Type  | D
 30/5     | slot_a[0]         | in    | IOB14[B] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 31/5     | slot_a[1]         | in    | IOB18[A] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 32/5     | -                 | in    | IOB18[B] | -               | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-33/5     | tmds_clk_p        | out   | IOB24[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-34/5     | tmds_clk_n        | out   | IOB24[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-35/4     | tmds_d_p[0]       | out   | IOB30[A] | GCLKT_4         | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-36/4     | tmds_d_n[0]       | out   | IOB30[B] | GCLKC_4         | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-37/4     | tmds_d_p[1]       | out   | IOB34[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-38/4     | tmds_d_n[1]       | out   | IOB34[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-39/4     | tmds_d_p[2]       | out   | IOB40[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
-40/4     | tmds_d_n[2]       | out   | IOB40[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+33/5     | tmds_clk_p(p)     | out   | IOB24[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+34/5     | tmds_clk_p(n)     | out   | IOB24[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+35/4     | tmds_d_p[0](p)    | out   | IOB30[A] | GCLKT_4         | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+36/4     | tmds_d_p[0](n)    | out   | IOB30[B] | GCLKC_4         | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+37/4     | tmds_d_p[1](p)    | out   | IOB34[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+38/4     | tmds_d_p[1](n)    | out   | IOB34[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+39/4     | tmds_d_p[2](p)    | out   | IOB40[A] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
+40/4     | tmds_d_p[2](n)    | out   | IOB40[B] | -               | LVDS25   | 3.5   | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3  
 42/4     | slot_a[3]         | in    | IOB42[B] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 41/4     | slot_a[4]         | in    | IOB43[A] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -337,23 +344,23 @@ p52/2    | IO_sdram_dq[29]   | io    | IOR18[B] | -               | LVTTL33  | -
 5/2      | -                 | in    | IOR25[B] | TMS             | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 6/2      | -                 | in    | IOR26[A] | TCK             | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 7/2      | -                 | in    | IOR26[B] | TDI             | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-63/3     | -                 | in    | IOR29[A] | GCLKT_3         | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
+63/3     | mspi_hold         | out   | IOR29[A] | GCLKT_3         | LVTTL33  | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3  
 88/3     | button[0]         | in    | IOR30[A] | MODE0           | LVTTL33  | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 87/3     | button[1]         | in    | IOR30[B] | MODE1           | LVTTL33  | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 9/3      | -                 | in    | IOR31[B] | RECONFIG_N      | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-62/3     | -                 | in    | IOR33[A] | MI/D7           | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-61/3     | -                 | in    | IOR33[B] | MO/D6           | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-60/3     | -                 | in    | IOR34[A] | MCS_N/D5        | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-59/3     | -                 | in    | IOR34[B] | MCLK/D4         | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-57/3     | -                 | in    | IOR35[A] | FASTRD_N/D3     | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-56/3     | -                 | in    | IOR36[A] | SO/D1           | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-55/3     | -                 | in    | IOR36[B] | SSPI_CS_N/D0    | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-54/3     | -                 | in    | IOR38[A] | DIN/CLKHOLD_N   | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-53/3     | dipsw[0]          | in    | IOR38[B] | DOUT/WE_N       | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
-52/3     | dipsw[1]          | in    | IOR39[A] | SCLK            | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
+62/3     | mspi_do           | io    | IOR33[A] | MI/D7           | LVTTL33  | 8     | UP        | NA        | NONE       | OFF        | NA         | OFF             | NA            | 3.3  
+61/3     | mspi_di           | out   | IOR33[B] | MO/D6           | LVTTL33  | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3  
+60/3     | mspi_cs           | out   | IOR34[A] | MCS_N/D5        | LVTTL33  | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3  
+59/3     | mspi_clk          | out   | IOR34[B] | MCLK/D4         | LVTTL33  | 8     | DOWN      | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3  
+57/3     | mspi_wp           | out   | IOR35[A] | FASTRD_N/D3     | LVTTL33  | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3  
+56/3     | i2s_bclk          | in    | IOR36[A] | SO/D1           | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
+55/3     | i2s_lrclk         | in    | IOR36[B] | SSPI_CS_N/D0    | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
+54/3     | i2s_din           | in    | IOR38[A] | DIN/CLKHOLD_N   | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
+53/3     | dipsw[0]          | in    | IOR38[B] | DOUT/WE_N       | LVTTL33  | NA    | NONE      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
+52/3     | dipsw[1]          | in    | IOR39[A] | SCLK            | LVTTL33  | NA    | NONE      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 p49/3    | IO_sdram_dq[30]   | io    | IOR44[A] | -               | LVTTL33  | -     | UP        | -         | -          | -          | -          | -               | -             | -    
 p48/3    | IO_sdram_dq[31]   | io    | IOR44[B] | -               | LVTTL33  | -     | UP        | -         | -          | -          | -          | -               | -             | -    
-51/3     | -                 | in    | IOR45[A] | RPLL2_T_in      | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
+51/3     | i2s_en            | in    | IOR45[A] | RPLL2_T_in      | LVTTL33  | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 49/3     | slot_a[6]         | in    | IOR49[A] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 48/3     | slot_a[5]         | in    | IOR49[B] | -               | LVTTL33  | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3  
 ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
