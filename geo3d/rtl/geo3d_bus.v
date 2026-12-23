@@ -20,8 +20,8 @@
 // geo3d/integration/apply_geo3d_patch.py). Crossings use toggles:
 //   bus -> engine : request toggle, one engine-clock strobe per access
 //   engine -> bus : acknowledge toggle when read data is ready
-//   engine -> VDP : one toggle per command-register write, turned back into
-//                   a single clk pulse (a write is never repeated)
+//   engine -> VDP : one toggle per command-register write, with its data and
+//                   filled-span tag, turned back into a single clk pulse
 //   VDP -> engine : CE is a level, sampled directly (related clocks)
 // ============================================================================
 module geo3d_bus #(
@@ -45,6 +45,7 @@ module geo3d_bus #(
     output reg        cmd_wr,
     output reg  [5:0] cmd_num,
     output reg  [7:0] cmd_data,
+    output reg        cmd_fill_span,
     input  wire       cmd_ce,
     output wire       run_busy
 );
@@ -84,28 +85,62 @@ module geo3d_bus #(
     end
     assign bus_rdata = eng_dout;
 
+    // clk -> clk_eng crossing for the hold check.
+    // clk_eng rising edges coincide with clk rising edges, so a direct
+    // rising-edge crossing has zero hold relation and fails the 0.5ns hold
+    // uncertainty on short routes. req_t/a_sel/a_wr/a_data are therefore
+    // re-launched on the falling edge of clk (hold relation: half a clk).
+    // clk_eng edges only fall on clk rising edges, so the clk_eng edge that
+    // detects the request is the same as before; each crossing is a single
+    // FF-to-FF hop, which fits the half-period setup relation.
+    // Keep these copies so synthesis does not merge or remove them.
+    reg        req_t_n  /* synthesis syn_preserve = 1 */;
+    reg        a_sel_n  /* synthesis syn_preserve = 1 */;
+    reg        a_wr_n   /* synthesis syn_preserve = 1 */;
+    reg  [7:0] a_data_n /* synthesis syn_preserve = 1 */;
+    always @(negedge clk) begin
+        req_t_n  <= req_t;
+        a_sel_n  <= a_sel;
+        a_wr_n   <= a_wr;
+        a_data_n <= a_data;
+    end
+
     // ------------------------------------------------ engine side (clk_eng)
     reg        req_seen, ack_r;
     reg        e_wr, e_rd;
+    reg        e_sel;
+    reg  [7:0] e_din;
     reg        ce_s;
     wire       e_cmd_wr;
     wire [5:0] e_cmd_num;
     wire [7:0] e_cmd_data;
+    wire       e_cmd_fill_span;
     reg        cmd_t;
     reg  [5:0] cmd_num_e;
     reg  [7:0] cmd_data_e;
+    reg        cmd_fill_span_e;
+
+    // v2.0: the engine side resets from its own flop. The slot's reset_n then
+    // reaches one clk_eng register instead of every register of the engine
+    // (a clk -> clk_eng path with a fanout of hundreds, which took routing
+    // from the VDP). The engine leaves reset one engine clock later.
+    reg        rst_e;
+    always @(posedge clk_eng) rst_e <= ~reset_n;
 
     always @(posedge clk_eng) begin
-        if (!reset_n) begin
+        if (rst_e) begin
             req_seen <= 1'b0; ack_r <= 1'b0; e_wr <= 1'b0; e_rd <= 1'b0;
             cmd_t <= 1'b0; ce_s <= 1'b0;
         end else begin
             e_wr <= 1'b0; e_rd <= 1'b0;
             ce_s <= cmd_ce;
-            if (req_t != req_seen) begin
-                req_seen <= req_t;
-                e_wr <= a_wr;
-                e_rd <= ~a_wr;
+            if (req_t_n != req_seen) begin
+                req_seen <= req_t_n;
+                e_wr <= a_wr_n;
+                e_rd <= ~a_wr_n;
+                // the engine sees sel/din together with the strobe, as before
+                e_sel <= a_sel_n;
+                e_din <= a_data_n;
             end
             // acknowledge one engine clock after the strobe (dout is then valid)
             if (e_wr | e_rd) ack_r <= ~ack_r;
@@ -113,15 +148,17 @@ module geo3d_bus #(
                 cmd_t      <= ~cmd_t;
                 cmd_num_e  <= e_cmd_num;
                 cmd_data_e <= e_cmd_data;
+                cmd_fill_span_e <= e_cmd_fill_span;
             end
         end
     end
     assign ack_t = ack_r;
 
     geo3d_engine u_engine (
-        .clk(clk_eng), .rst(~reset_n),
-        .sel(a_sel), .wr_stb(e_wr), .rd_stb(e_rd), .din(a_data), .dout(eng_dout),
-        .cmd_wr(e_cmd_wr), .cmd_num(e_cmd_num), .cmd_data(e_cmd_data), .cmd_ce(ce_s),
+        .clk(clk_eng), .rst(rst_e),
+        .sel(e_sel), .wr_stb(e_wr), .rd_stb(e_rd), .din(e_din), .dout(eng_dout),
+        .cmd_wr(e_cmd_wr), .cmd_num(e_cmd_num), .cmd_data(e_cmd_data),
+        .cmd_fill_span(e_cmd_fill_span), .cmd_ce(ce_s),
         .run_busy(run_busy)
     );
 
@@ -129,7 +166,7 @@ module geo3d_bus #(
     reg cmd_seen;
     always @(posedge clk) begin
         if (!reset_n) begin
-            cmd_seen <= 1'b0; cmd_wr <= 1'b0;
+            cmd_seen <= 1'b0; cmd_wr <= 1'b0; cmd_fill_span <= 1'b0;
         end else begin
             cmd_wr <= 1'b0;
             if (cmd_t != cmd_seen) begin
@@ -137,6 +174,7 @@ module geo3d_bus #(
                 cmd_wr   <= 1'b1;
                 cmd_num  <= cmd_num_e;
                 cmd_data <= cmd_data_e;
+                cmd_fill_span <= cmd_fill_span_e;
             end
         end
     end

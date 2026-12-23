@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Alex Moncks
+// geo3d v2.0 with 1024-entry RAMs (AW = 10) on the Tang Nano 20K: where its
+// 20 block RAMs go. Appended to the copy's constraints by build_v2.sh
+// (CST=...), or to the end of HRA!'s .cst in his project; none of his
+// instances is named here.
+//
+// Left to itself, the placer spreads geo3d's RAMs over the three BSRAM rows
+// and HRA!'s sprite logic moves away from the screen position counter it
+// reads: his worst clk85m path fails (-0.141 ns with his settings on his
+// 122cdd1). His own build keeps his RAMs in row R28 (line buffers, palette)
+// and at R46[7..10] (the sprite divide table at R46[9], the double buffer).
+// Here geo3d takes row R10 (15 RAMs) and the left end of R46 (5). On his
+// 122cdd1 with his own settings (Place and Route Option 0) this closes
+// every table: clk85m +0.031 ns (his v1.0.0 build: +0.071), +0.328 ns with
+// Route Option 2. Three other arrangements fail (docs/geo3d_v2.md, section 4).
+INS_LOC "u_geo3d/u_engine/vmem_vmem_0_0_s" BSRAM_R10[0];
+INS_LOC "u_geo3d/u_engine/vmem_vmem_0_1_s" BSRAM_R10[1];
+INS_LOC "u_geo3d/u_engine/vmem_vmem_0_2_s" BSRAM_R10[2];
+INS_LOC "u_geo3d/u_engine/pmem_pmem_0_0_s" BSRAM_R10[3];
+INS_LOC "u_geo3d/u_engine/pmem_pmem_0_1_s" BSRAM_R10[4];
+INS_LOC "u_geo3d/u_engine/pmem_pmem_0_2_s" BSRAM_R10[5];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_0_s" BSRAM_R10[6];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_1_s" BSRAM_R10[7];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_2_s" BSRAM_R10[8];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_3_s" BSRAM_R10[9];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_4_s" BSRAM_R10[10];
+INS_LOC "u_geo3d/u_engine/fmem_fmem_0_5_s" BSRAM_R10[11];
+INS_LOC "u_geo3d/u_engine/smem_smem_0_0_s" BSRAM_R10[12];
+INS_LOC "u_geo3d/u_engine/smem_smem_0_1_s" BSRAM_R10[13];
+INS_LOC "u_geo3d/u_engine/tmem_tmem_0_0_s" BSRAM_R46[0];
+INS_LOC "u_geo3d/u_engine/tmem_tmem_0_1_s" BSRAM_R46[1];
+INS_LOC "u_geo3d/u_engine/tmem_tmem_0_2_s" BSRAM_R46[2];
+INS_LOC "u_geo3d/u_engine/tmem_tmem_0_3_s" BSRAM_R46[3];
+INS_LOC "u_geo3d/u_engine/emem_emem_0_0_s" BSRAM_R10[14];
+INS_LOC "u_geo3d/u_engine/emem_emem_0_1_s" BSRAM_R46[4];
