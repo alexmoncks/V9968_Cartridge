@@ -18,6 +18,9 @@
 #   4. what v2.0 adds (sim/gen_v2_scenes.py): RTL == model, through the
 #      engine alone and through the dual-clock bus bridge
 #   5. engine clocks per frame, v1.0.0 RTL against v2.0 RTL
+#   6. the fill-span tag (cmd_fill_span, from HRA!'s project): set on every
+#      untextured filled-face span and on nothing else (edges, LRMM), the
+#      same through the engine alone and through the bus bridge
 set -e
 cd "$(dirname "$0")"
 HERE=$(pwd)
@@ -100,4 +103,19 @@ python3 bench_v2.py report \
   "random textures: v1.0.0=$W/b_tex1_time.txt"        "random textures: v2.0=$W/b_tex2_time.txt" \
   "resident, v1 traffic: v1.0.0=$W/b_res11_time.txt"  "resident, v1 traffic: v2.0=$W/b_res12_time.txt" \
   "resident, v2 traffic: v2.0=$W/b_res22_time.txt"    "1023 faces: v2.0=$W/b_big2_time.txt"
+echo "== 6. the fill-span tag: face spans only (the V9968 may draw them with HMMV)"
+iverilog -g2005 -o $W/tbb.vvp tb_bus.v ../rtl/geo3d_bus.v ../rtl/geo3d_engine.v ../rtl/geo3d_core.v
+for s in scenes face tex; do
+  vvp -n $W/tbe.vvp +stim=$W/v1/${s}_stim.txt +got=$W/${s}_fgot.txt +fill=$W/${s}_fill.txt > /dev/null
+  cmp $W/v1/${s}_expect.txt $W/${s}_fgot.txt
+done
+vvp -n $W/tbb.vvp +stim=$W/v1/tex_stim.txt +got=$W/tex_bfgot.txt +fill=$W/tex_bfill.txt > /dev/null
+cmp $W/tex_fill.txt $W/tex_bfill.txt
+# edges never tagged; face spans (LINE, NY = 0, ARG = 0) always; LRMM never
+awk '$2 != 0 { exit 1 }' $W/scenes_fill.txt
+awk '!($1 == "L" && $2 == 1 && $3 == 0 && $4 == "00") { exit 1 }' $W/face_fill.txt
+awk '($1 == "M" && $2 != 0) || ($1 == "L" && $2 != 1) { exit 1 }' $W/tex_fill.txt
+echo "PASS: tag on $(awk '$1 == "L"' $W/tex_fill.txt | wc -l) + $(wc -l < $W/face_fill.txt) face spans, none of" \
+     "$(wc -l < $W/scenes_fill.txt) edges and $(grep -c '^M' $W/tex_fill.txt) LRMM; bus == engine"
+
 echo "== all the v2.0 checks passed"

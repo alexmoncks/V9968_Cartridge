@@ -17,8 +17,18 @@ module tb_bus;
     wire       cmd_wr;
     wire [5:0] cmd_num;
     wire [7:0] cmd_data;
+    wire       cmd_fill_span;
     reg        cmd_ce = 0;
     wire       run_busy;
+
+    // +fill=<file>: the fill-span tag of every command, as in tb_engine.v
+    integer ffill, fill_mix;
+    reg fill_last, fill_first;
+    reg [8*64-1:0] fill_name;
+    initial begin
+        ffill = 0; fill_mix = 0; fill_last = 0; fill_first = 1;
+        if ($value$plusargs("fill=%s", fill_name)) ffill = $fopen(fill_name, "w");
+    end
 
     always #5.82 clk = ~clk;                      // ~85.9 MHz
     always @(posedge clk) clk_eng <= ~clk_eng;     // clk / 2, same edge
@@ -28,7 +38,8 @@ module tb_bus;
         .bus_address(bus_address), .bus_ioreq(bus_ioreq), .bus_write(bus_write),
         .bus_valid(bus_valid), .bus_wdata(bus_wdata), .hit(hit), .bus_ready(bus_ready),
         .bus_rdata(bus_rdata), .bus_rdata_en(bus_rdata_en),
-        .cmd_wr(cmd_wr), .cmd_num(cmd_num), .cmd_data(cmd_data), .cmd_ce(cmd_ce),
+        .cmd_wr(cmd_wr), .cmd_num(cmd_num), .cmd_data(cmd_data),
+        .cmd_fill_span(cmd_fill_span), .cmd_ce(cmd_ce),
         .run_busy(run_busy)
     );
 
@@ -45,11 +56,18 @@ module tb_bus;
             if (cmd_wr) begin
                 if (cmd_ce || started) violations = violations + 1;
                 vreg[cmd_num] <= cmd_data;
+                // the tag must be the same on every write of a command
+                if (cmd_num != 6'd46 && cmd_fill_span != fill_last && !fill_first) fill_mix = 1;
+                fill_last = cmd_fill_span; fill_first = (cmd_num == 6'd46);
                 if (cmd_num == 6'd46) begin
                     started  <= 1;
                     ce_delay <= 2;            // ff_start, then ff_command_execute
                     ce_hold  <= 6 + (vreg[40] % 29) + (($random & 7));
                     ncmd = ncmd + 1;
+                    if (ffill != 0)
+                        $fwrite(ffill, "%s %0d %0d %02x\n", (cmd_data[7:4] == 4'h3) ? "M" : "L",
+                                cmd_fill_span | (fill_mix << 1), {vreg[43], vreg[42]}, vreg[45]);
+                    fill_mix = 0;
                     if (cmd_data[7:4] == 4'h3)
                         $fwrite(fo, "M %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
                                 vreg[32], vreg[33], vreg[34], vreg[35], vreg[36], vreg[37], vreg[38],
