@@ -13,7 +13,11 @@ module tb_engine;
     wire       cmd_wr;
     wire [5:0] cmd_num;
     wire [7:0] cmd_data;
+`ifdef NO_FILL_SPAN
+    wire       cmd_fill_span = 1'b0;   // v1.0.0's engine has no fill-span tag
+`else
     wire       cmd_fill_span;
+`endif
     reg        cmd_ce = 0;
     wire       run_busy;
 
@@ -23,7 +27,10 @@ module tb_engine;
         .clk(clk), .rst(rst),
         .sel(sel), .wr_stb(wr_stb), .rd_stb(rd_stb), .din(din), .dout(dout),
         .cmd_wr(cmd_wr), .cmd_num(cmd_num), .cmd_data(cmd_data),
-        .cmd_fill_span(cmd_fill_span), .cmd_ce(cmd_ce),
+`ifndef NO_FILL_SPAN
+        .cmd_fill_span(cmd_fill_span),
+`endif
+        .cmd_ce(cmd_ce),
         .run_busy(run_busy)
     );
 

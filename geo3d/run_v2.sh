@@ -59,7 +59,7 @@ done
 
 echo "== 2. v1.0.0's stimuli: the v2.0 RTL against the v1.0.0 model"
 iverilog -g2005 -o $W/tbe.vvp tb_engine.v ../rtl/geo3d_engine.v ../rtl/geo3d_core.v
-iverilog -g2005 -o $W/tbe1.vvp tb_engine.v $W/v1/geo3d_engine.v ../rtl/geo3d_core.v
+iverilog -g2005 -DNO_FILL_SPAN -o $W/tbe1.vvp tb_engine.v $W/v1/geo3d_engine.v ../rtl/geo3d_core.v
 iverilog -g2005 -o $W/tbb.vvp tb_bus.v ../rtl/geo3d_bus.v ../rtl/geo3d_engine.v ../rtl/geo3d_core.v
 for s in $SETS; do
   vvp -n $W/tbe.vvp +stim=$W/v1/${s}_stim.txt +got=$W/${s}_got.txt | head -1
