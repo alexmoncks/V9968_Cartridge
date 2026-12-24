@@ -12,7 +12,7 @@
 ; palette that goes with it.
 ;
 ; Rules kept: no write to R#32-R#58 or to geo3d's registers while a RUN is
-; busy; while waiting for a RUN the Z80 sends the textures of the second half
+; busy; while waiting for a RUN or for the blank the Z80 sends the textures of the second half
 ; to VRAM through port 98h, 64 bytes at a time (bg_*). No interrupts: R#15
 ; stays 2 (CE) and the vertical blank is read in PORT#4 bit 0, which leaves
 ; R#15 alone.
@@ -491,7 +491,8 @@ op_end: call idle
         ld (late), hl
 oe_1:   ld a, (vcount)
         ld b, a
-oe_2:   call vpoll                      ; always right after a blank
+oe_2:   call bg_step                    ; the spare time of a picture
+        call vpoll                      ; always right after a blank
         ld a, (vcount)
         cp b
         jr z, oe_2

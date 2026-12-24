@@ -23,8 +23,8 @@ openmsx -machine C-BIOS_V9968_JP -ext geo3d -cart rom/out/ORBITA_98.ROM -romtype
 | Medido no openMSX | |
 |---|---|
 | Ritmo | atos 1-5 a 20 quadros/s, 6-11 a 30; 122 s no total |
-| Fora do ritmo | ignição (31 de 140 quadros levam 1 ou 2 vblanks a mais) e 15 de 600 na ISS; os seguintes recuperam |
-| Carga | cerca de 4 s antes do título; o resto (2 MB) durante os atos 1 a 5 |
+| Fora do ritmo | 4 de 140 quadros na ignição e 15 de 600 na ISS; os seguintes recuperam |
+| Carga | cerca de 4 s antes do título; o resto (2 MB) durante os atos 1 a 4 |
 | ROM | 229 de 256 bancos |
 
 `rom/sim` passa quadros do filme pelo RTL do Geo3D e pelo `vdp_command.v` do HRA!. Em 9
