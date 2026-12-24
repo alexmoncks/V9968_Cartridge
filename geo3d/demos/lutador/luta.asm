@@ -87,6 +87,9 @@ hdmg:       equ 0xC046          ; a hit: damage, answer, stop, sound
 hanim:      equ 0xC047
 hstop:      equ 0xC048
 hsnd:       equ 0xC049
+sfnlo:      equ 0xC160          ; pitch of the samples
+sfnhi:      equ 0xC161
+isrf:       equ 0xC162          ; 1: an interrupt has been
 hlow:       equ 0xC068          ; the blow must be guarded low
 ; objects, IX
 O_X:        equ 0               ; 2
@@ -145,6 +148,8 @@ wins1:      equ 0xC07C          ; rounds won, 0-2
 wins2:      equ 0xC07D
 round:      equ 0xC07E          ; 1-3
 champt:     equ 0xC07F          ; blanks left of the winner's picture
+PCMW:       equ 22
+PCMI:       equ 19              ; the time an interrupt takes, in the same turns
 pcmreq:     equ 0xC078          ; digitised voice for the PSG: 1-4
 queue:      equ 0xC500          ; 16 bytes a command: R#30, R#32-R#46
 im2tab:     equ 0xC800
@@ -404,7 +409,9 @@ isr:    push af
         out (0xC5), a
         xor a
         ld (tarm), a
-is_e:   ld a, 2
+is_e:   ld a, 1
+        ld (isrf), a
+        ld a, 2
         out (VDP_CTRL), a
         ld a, 0x80 + 15
         out (VDP_CTRL), a
@@ -1599,6 +1606,31 @@ vo_2:   ld a, (ix + O_ME)
         endif
         ret
 
+        if NAR
+; the announcer: A = 0 "round" 1-3 the number 4 "fight" 5 "K.O." 6 "you" 7 "win" 8 "lose"
+; Z: by the PSG (the picture stands still, the next word need not wait)
+say:    ld e, a
+        ld d, 0
+        ld a, (opl)
+        or a
+        ld a, e
+        jr z, sy_1
+        ld hl, T_NAR
+        add hl, de
+        ld a, (hl)
+        ld hl, wtop
+        cp (hl)
+        jr nc, sy_2
+        ld d, 4
+        call sample
+sy_2:   or 1
+        ret
+sy_1:   add a, 5
+        ld (pcmreq), a
+        cp a
+        ret
+        endif
+
         if OPL
 ; ---------------------------------------------------------------- OPL4
 ; wave register C = A
@@ -1625,7 +1657,7 @@ sm_1:   ld (vslot), a
         ld a, b
         add a, 0x20
         ld c, a
-        ld a, SFNLO
+        ld a, (sfnlo)
         call wave
         ld a, b
         add a, 0x08
@@ -1636,7 +1668,7 @@ sm_1:   ld (vslot), a
         ld a, b
         add a, 0x38
         ld c, a
-        ld a, SFNHI
+        ld a, (sfnhi)
         call wave
         ld a, b
         add a, 0x50
@@ -1772,7 +1804,10 @@ opl_init:
         ld c, 2
         ld a, 0x11
         call wave
-        ld e, 0x03                      ; 200000h + 252 KB, then + 124 KB
+        ld e, 0x05                      ; 200000h + 380 KB, 252 KB, 124 KB
+        ld a, 0x33                      ; (where there is less, they are the same place)
+        call oi_w
+        ld e, 0x03
         ld a, 0x55
         call oi_w
         ld e, 0x01
@@ -1782,14 +1817,25 @@ opl_init:
         call oi_r
         cp 0xAA
         ret nz                          ; no sample memory
+        ld hl, SFNHIB * 256 + SFNLOB
+        ld (sfnlo), hl
+        ld bc, IMGBANKSB * 256 + IMGBANKB
         ld e, 0x03
-        call oi_r
+        call oi_r2
         cp 0x55
-        ld a, NWAVE + 1
-        jr z, oi_1
         ld a, NWAVE128 + 1              ; 128 KB: only the first samples
+        jr nz, oi_1
+        ld e, 0x05
+        call oi_r2
+        cp 0x33
+        ld a, NWAVE + 1
+        jr nz, oi_1
+        ld hl, SFNHI * 256 + SFNLO      ; room for the better ones
+        ld (sfnlo), hl
+        ld bc, IMGBANKS * 256 + IMGBANK
 oi_1:   ld (wtop), a
         ; the picture of the memory, from 200000h: headers, ring, samples
+        push bc
         ld c, 3
         ld a, 0x20
         call wave
@@ -1800,8 +1846,8 @@ oi_1:   ld (wtop), a
         call wave
         ld a, 6
         out (0x7E), a
-        ld b, IMGBANKS
-        ld a, IMGBANK
+        pop bc
+        ld a, c
 oi_2:   ld (0x7000), a
         push af
         push bc
@@ -1884,6 +1930,10 @@ oi_a:   push af
         ret
 oi_w:   call oi_a
         jp wave
+oi_r2:  push bc
+        call oi_r
+        pop bc
+        ret
 oi_r:   call oi_a
         ld a, 6
         out (0x7E), a
@@ -1942,7 +1992,13 @@ pc_n1:  ld a, (de)
         rrca
         and 15
         out (0xA1), a
-        ld a, 24                        ; 459 cycles a sample with the interrupts: 7800 Hz
+        ld a, (isrf)                    ; an interrupt took its time: wait less
+        or a
+        ld a, PCMW                      ; 459 cycles a sample: 7800 Hz
+        jr z, pc_n2
+        xor a
+        ld (isrf), a
+        ld a, PCMW - PCMI
 pc_n2:  dec a
         jr nz, pc_n2
         ld a, h
@@ -2470,9 +2526,9 @@ reset:  ld hl, objs
         ld (aipos), a
         ld (aiguard), a
         ld (champt), a
-        ld a, 115
+        ld a, 115 + NAR * 35
         ld (aitime), a
-        ld a, 110                       ; "ROUND n", then "LUTE!"
+        ld a, 110 + NAR * 35                       ; "ROUND n", then "LUTE!"
         ld (introt), a
         ret
 
@@ -2509,7 +2565,31 @@ ov_1:   ld a, 255
 champ:  dec a
         ld (champt), a
         jp z, newmatch
-        cp 195
+        if NAR
+        cp 252
+        jr nz, ch_2
+        ld a, 6                         ; "You"
+        call say
+        jr nz, ch_1
+        ld a, 212
+        ld (champt), a
+        jr ch_1
+ch_2:   cp 208                          ; "win", or "lose" to the computer
+        jr nz, ch_4
+        ld b, 7
+        ld a, (wins2)
+        cp 2
+        jr nz, ch_3
+        ld a, (aion)
+        or a
+        jr z, ch_3
+        inc b
+ch_3:   ld a, b
+        call say
+        jr ch_1
+ch_4:
+        endif
+        cp 180
         jr nc, ch_1
         ld a, (pads + 2)
         ld hl, pads + 6
@@ -2546,6 +2626,11 @@ lg_1:   ld a, (champt)
         dec a
         ld (kot), a
         jp z, over
+        if NAR
+        cp 236
+        ld a, 5                         ; "K.O."
+        call z, say
+        endif
 lg_2:   ld a, (stopt)                   ; a hit stop: only the sparks move
         or a
         jr z, lg_3
@@ -2570,6 +2655,28 @@ lg_4:   ld a, (introt)                  ; "LUTE!"
         jr z, lg_5
         dec a
         ld (introt), a
+        if NAR
+        cp 143                          ; "Round"
+        jr nz, it_1
+        xor a
+        call say
+        jr nz, it_3
+        ld a, 100
+        ld (introt), a
+        jr it_3
+it_1:   cp 97                           ; "One"
+        jr nz, it_2
+        ld a, (round)
+        call say
+        jr nz, it_3
+        ld a, 56
+        ld (introt), a
+        jr it_3
+it_2:   cp 48                           ; "Fight!"
+        ld a, 4
+        call z, say
+it_3:
+        endif
         xor a
         ld (pads), a
         ld (pads + 2), a

@@ -47,7 +47,8 @@ import numpy as np
 
 RATE = 22050                    # the music; 456 samples are exactly 64 steps of the OPL4's timer 2
 CHUNK, RING, PERBANK = 456, 70, 35
-SFN, SRATE = 128, 11025 * 1.125                 # samples: octave -1, F number 128: 12403 Hz
+SRATE = 11025 * 1.125           # samples: 12403 Hz; for 256 KB, as many as fit
+SAY = "round um dois tres lute ko voce vence perde".split()
 HEAD = 0x600                    # headers of the waves, then the ring, then the samples
 PSGRATE = 7800
 
@@ -77,23 +78,30 @@ def header(start, length, loop):
 
 def build(cfg, base, names, log=print):
     """cfg: the [sons] lines. -> dict: music (bytes), image (OPL4 RAM), tables, or None without files."""
-    files = {k: os.path.join(base, cfg[k].split()[0]) for k in ("musica", "vozes", "efeitos") if k in cfg}; ok = {k for k, f in files.items() if os.path.exists(f)}
+    files = {k: os.path.join(base, cfg[k].split()[0]) for k in ("musica", "vozes", "efeitos", "narrador") if k in cfg}; ok = {k for k, f in files.items() if os.path.exists(f)}
     if not ok: return None
     if "musica" in ok:
         a, b = map(float, cfg["musica"].split()[1:3]); x = read(files["musica"], RATE); ni = round(a * RATE / CHUNK); nl = round((b - a) * RATE / CHUNK)
         lo, hi = int(a * RATE), int(b * RATE); intro = resample(x[:lo], ni * CHUNK); loop = resample(x[lo:hi], nl * CHUNK); f = int(.02 * RATE); w = np.linspace(0, 1, f); pre = x[lo - f:lo]
         loop[-f:] = loop[-f:] * (1 - w) + pre * w; m = np.concatenate([intro, loop]); music = s8(np.tanh(m / np.percentile(np.abs(m), 99.5) * .9) * .98)
     else: ni, nl = 0, RING * 2; music = np.zeros(nl * CHUNK, "u1")
-    first = np.concatenate([music, music[ni * CHUNK:], music[ni * CHUNK:]])[:RING * CHUNK]; heads = [header(0x200000 + HEAD, RING * CHUNK, 0)]; body = b""; idx = {}; pos = HEAD + RING * CHUNK; psg = {}; ends = []; want = cfg.get("psg", "").split()
+    first = np.concatenate([music, music[ni * CHUNK:], music[ni * CHUNK:]])[:RING * CHUNK].tobytes(); want = cfg.get("psg", "").split(); L = []; psg = {}
     for k, v in cfg.items():
-        m = v.split(); 
-        if len(m) != 2 or m[0] not in ok or "-" not in m[1]: continue
-        a, b = map(float, m[1].split("-")); d = shape(read(files[m[0]], SRATE, a, b), .97 if "." in k else .85, SRATE); q = s8(d).tobytes() + bytes(16); q += bytes(len(q) & 1); idx[k] = len(heads); heads.append(header(0x200000 + pos, len(q), len(q) - 8)); body += q; pos += len(q); ends.append(pos)
+        m = v.split()
+        if len(m) == 2 and m[0] in ok and "-" in m[1]: L.append((k, files[m[0]], *map(float, m[1].split("-"))))
+    def picture(rate):                                             # the OPL4's memory: headers, ring, samples -> bytes, F number and octave, ends
+        o = -1 if rate >= 11025 else -2; fn = int((rate / (22050 * 2. ** o) - 1) * 1024); rate = 22050 * 2. ** o * (1 + fn / 1024); heads = [header(0x200000 + HEAD, RING * CHUNK, 0)]; body = b""; pos = HEAD + RING * CHUNK; ends = []
+        for k, f, a, b in L:
+            q = s8(shape(read(f, rate, a, b), .97 if "." in k else .85, rate)).tobytes() + bytes(16); q += bytes(len(q) & 1); heads.append(header(0x200000 + pos, len(q), len(q) - 8)); body += q; pos += len(q); ends.append(pos)
+        assert len(heads) * 12 <= HEAD; return dict(data=b"".join(heads).ljust(HEAD, b"\0") + first + body, lo=(fn & 127) << 1 | 1, hi=(o & 15) << 4 | fn >> 7, ends=ends, rate=rate)
+    big = picture(SRATE); small = big
+    if len(big["data"]) > 252 * 1024: small = picture((252 * 1024 - HEAD - RING * CHUNK - 40 * len(L)) / sum(b - a for *_, a, b in L)); assert len(small["data"]) <= 252 * 1024
+    assert len(big["data"]) <= 380 * 1024, "amostras demais"; idx = {l[0]: i + 1 for i, l in enumerate(L)}
+    for k, f, a, b in L:
         if k in want:                                              # 4 bits, the PSG's volumes are logarithmic
-            y = shape(read(files[m[0]], PSGRATE, a, b), 1, PSGRATE); y = np.tanh(y * 2.2) / np.tanh(2.2); lev = np.array([0] + [2 ** ((i - 15) / 2) for i in range(1, 16)]); z = np.clip((y + 1) / 2, 0, 1); n = np.abs(z[:, None] - lev[None]).argmin(1).astype("u1"); n = n[:len(n) & ~1]; psg[k] = (n[0::2] << 4 | n[1::2]).tobytes()
-    assert len(heads) * 12 <= HEAD; image = b"".join(heads).ljust(HEAD, b"\0") + first.tobytes() + body
+            y = shape(read(f, PSGRATE, a, b), 1, PSGRATE); y = np.tanh(y * 2.2) / np.tanh(2.2); lev = np.array([0] + [2 ** ((i - 15) / 2) for i in range(1, 16)]); z = np.clip((y + 1) / 2, 0, 1); n = np.abs(z[:, None] - lev[None]).argmin(1).astype("u1"); n = n[:len(n) & ~1]; psg[k] = (n[0::2] << 4 | n[1::2]).tobytes()
     fx = bytes(idx.get(n, 0xFF) for n in EFFECTS); voz = b"".join(bytes(idx.get(f"{w}.{n}", 0xFF) for n in names) for w in ("ryu", "ken")); ptr = b""; pb = b""
-    for w in ("ryu", "ken"):
-        for n in ("super", "derrota"): d = psg.get(f"{w}.{n}", b""); ptr += len(pb).to_bytes(2, "little") + len(d).to_bytes(2, "little"); pb += d
-    log(f"som: música de {ni * CHUNK / RATE:.1f} + {nl * CHUNK / RATE:.1f} s em ciclo, {len(idx)} amostras; {len(image) / 1024:.0f} KB de RAM no OPL4; {len(pb) / 1024:.0f} KB de voz para o PSG")
-    return dict(music=music.tobytes(), ni=ni, nl=nl, image=image, fx=fx, voz=voz, psg=pb, psgptr=ptr, n=len(heads) - 1, n128=sum(e <= 0x1F000 for e in ends))
+    for k in ["ryu.super", "ryu.derrota", "ken.super", "ken.derrota"] + ["n." + n for n in SAY]:
+        d = psg.get(k, b""); ptr += len(pb).to_bytes(2, "little") + len(d).to_bytes(2, "little"); pb += d
+    log(f"som: música de {ni * CHUNK / RATE:.1f} + {nl * CHUNK / RATE:.1f} s em ciclo, {len(idx)} amostras; OPL4: {len(big["data"]) / 1024:.0f} KB a {big["rate"]:.0f} Hz ou {len(small["data"]) / 1024:.0f} KB a {small["rate"]:.0f} Hz; {len(pb) / 1024:.0f} KB de voz para o PSG")
+    assert len(pb) < 65536; return dict(music=music.tobytes(), ni=ni, nl=nl, big=big, small=small, fx=fx, voz=voz, nar=bytes(idx.get("n." + n, 0xFF) for n in SAY), psg=pb, psgptr=ptr, n=len(L), n128=sum(e <= 0x1F000 for e in small["ends"]))

@@ -113,10 +113,11 @@ ajuste no cartucho.
 | | Com OPL4 (MoonSound) | Sem OPL4 |
 |---|---|---|
 | música | 8 bits, 22050 Hz, da ROM para um anel de 1,4 s na RAM do OPL4 | não há |
-| efeitos e vozes | 12403 Hz, 7 canais | efeitos sintetizados no PSG |
-| vozes no PSG | | 4 bits, 7800 Hz, só no Super e na derrota: o jogo para enquanto fala |
+| efeitos, vozes e narrador | 12403 Hz, 7 canais; 8958 Hz se a placa tem 256 KB | efeitos sintetizados no PSG |
+| vozes no PSG | | 4 bits, 7800 Hz, no Super, na derrota e no narrador (menos o K.O.): o jogo para enquanto fala |
 
-A placa precisa de 256 KB de RAM de amostras; com 128 KB entram a música e parte dos efeitos. O timer 2
+A ROM leva as amostras em duas qualidades e escolhe pela RAM da placa: 384 KB ou mais, ou 256 KB;
+com 128 KB entram a música, os efeitos e parte das vozes. O timer 2
 do chip conta os blocos tocados. Ele só pode interromper entre o retraço e a linha 70, para não
 atrasar a troca de rolagem; os blocos que terminam fora daí são deduzidos pelos retraços (`tick`).
 A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de timbres vazia.
