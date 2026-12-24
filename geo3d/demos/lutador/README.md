@@ -59,3 +59,30 @@ o LMMM não espelha, porque inverte a origem junto. As poses ficam nos bancos 1 
 | ROM × modelo (`testar.py`) | 551 quadros comparados em cada porta, nenhum ponto diferente |
 
 Nunca rodou no cartucho.
+
+# Luta: dois lutadores num cenário com paralaxe
+
+`luta.py` lê `luta.cfg` (folhas em células, cenário animado, linha dos telhados e as poses
+de cada golpe) e monta uma ROM de luta em SCREEN 8. As imagens não acompanham o repositório:
+o `.cfg` só traz números de poses e coordenadas.
+
+```sh
+python3 luta.py luta.cfg        # out/luta/LUTA_98.ROM e LUTA_88.ROM
+python3 testar_luta.py 98       # compara com um modelo da cena
+```
+
+← → andam, ↑ pula (com direção, salto mortal), ↓ abaixa; Z soco, X chute, A e S fortes;
+C Hadouken, V Shoryuken, B Tatsumaki; G vitória; K liga e desliga o adversário; ESPAÇO pausa, N avança.
+
+O cenário achatado vira três camadas (`cenario.py`): a cidade, com a fumaça animada, mais
+lenta; galpões e trens; e o chão em faixas de 4 linhas, mais rápidas quanto mais perto. Tudo
+é redesenhado a cada quadro. Paleta: 31 cores por lutador, 160 no cenário, 29 nos efeitos.
+
+| Tempo por quadro no openMSX | ms |
+|---|---|
+| cidade, galpões e trens | 9,8 |
+| chão em 19 faixas | 9,0 |
+| lutadores, bolas, sombras e nomes | 4,1 |
+| lógica (cada passo) | 2,0 |
+
+Passa dos 16,7 ms de um retraço: são 30 quadros/s, com a luta calculada a 60 passos/s.
