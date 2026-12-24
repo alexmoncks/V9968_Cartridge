@@ -33,7 +33,7 @@ o ganho é pequeno. A imagem é idêntica à do Z80 em 10 quadros. O filme todo 
 ainda não cabe: na ignição, 178 de 210 quadros levam 3 vblanks.
 
 `rom/sim` passa quadros do filme pelo RTL do Geo3D e pelo `vdp_command.v` do HRA!. Em 9
-quadros, de 0 a 11 pontos diferentes em 54.272 contra o openMSX. Tempo de desenho no
+quadros, de 0 a 8 pontos diferentes em 54.272 contra o openMSX. Tempo de desenho no
 RTL: ignição 31 ms (limite 50); pior dos quadros medidos a 30 quadros/s 16 ms (limite 33).
 Falta somar o Z80 e a disputa da VRAM com a exibição, que a simulação não tem.
 
