@@ -1,0 +1,8 @@
+# folhas de sprites de terceiros ficam so na sua maquina
+out/
+folhas/
+__pycache__/
+*.png
+*.gif
+*.ROM
+*.rom
