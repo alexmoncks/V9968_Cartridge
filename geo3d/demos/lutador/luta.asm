@@ -141,6 +141,10 @@ mrem:       equ 0xC079          ; eighths left of the block being written
 tarm:       equ 0xC07A          ; 1: the OPL4's timer may interrupt (from the blank to MASKL)
 MASKL:      equ 70
 tseen:      equ 0xC07B          ; blanks since its last interrupt
+wins1:      equ 0xC07C          ; rounds won, 0-2
+wins2:      equ 0xC07D
+round:      equ 0xC07E          ; 1-3
+champt:     equ 0xC07F          ; blanks left of the winner's picture
 pcmreq:     equ 0xC078          ; digitised voice for the PSG: 1-4
 queue:      equ 0xC500          ; 16 bytes a command: R#30, R#32-R#46
 im2tab:     equ 0xC800
@@ -149,7 +153,7 @@ hudd:       equ 0xC04C          ; tables that still lack the bars' last change
 camn:       equ 0xC04D          ; the camera of the next picture
 places:     equ 0xC058          ; 2 x 2: camera and smoke drawn in each city place
 tpl:        equ 0xC050          ; 8: a sprite's attributes
-NHUD:       equ 15              ; (z80asm reads a name defined later as 0 here)
+NHUD:       equ 17              ; (z80asm reads a name defined later as 0 here)
 HUDB:       equ NHUD * 8
 
         org 0x4000
@@ -194,7 +198,7 @@ init:   di
         if OPL
         call opl_init
         endif
-        call reset
+        call newmatch
         ld a, 1
         ld (aion), a
         ld a, FARRATE
@@ -675,12 +679,14 @@ scrolls:
         ld e, a
         ld d, sched >> 8
         ld a, (superf)
-        or a
+        ld hl, champt
+        or (hl)
         jr z, sc_n
+        ld b, a
         ld a, 0x7F                      ; the Super's background, two pictures
         ld (de), a
         inc de
-        ld a, (superf)
+        ld a, b
         and 4
         rlca
         rlca
@@ -765,7 +771,16 @@ sprites:
         ld ix, s2
         call object
         call pump
-        ld ix, f1
+        ld a, (champt)
+        or a
+        jr z, sp_1
+        call champion
+        push ix
+        call fighter
+        pop ix
+        call shadow
+        jr sp_2
+sp_1:   ld ix, f1
         call fighter
         call pump
         ld ix, f2
@@ -775,6 +790,7 @@ sprites:
         call shadow
         ld ix, f2
         call shadow
+sp_2:   call pump
         ld hl, (satp)                   ; Y = 216: no more
         ld (hl), 216
         inc hl
@@ -1197,12 +1213,42 @@ bars:   ld c, 0
         ld a, (f2 + O_GAUGE)
         ld hl, satbuf + 8 * 8 + 6
         call br_g
+        ld a, (wins1)
+        ld hl, vit_1
+        ld de, satbuf + 15 * 8 + 5
+        call br_v
+        ld a, (wins2)
+        ld hl, vit_2
+        ld de, satbuf + 16 * 8 + 5
+        call br_v
         ld a, c
         or a
         ret z
         ld a, 2                         ; both tables need it
         ld (hudd), a
         ret
+; the balls of A rounds won
+br_v:   push bc
+        add a, a
+        ld c, a
+        ld b, 0
+        add hl, bc
+        pop bc
+        ld b, (hl)                      ; page, pattern
+        inc hl
+        ld a, b
+        ld (de), a
+        inc de
+        inc de
+        ld a, (de)
+        cp (hl)
+        ret z
+        ld a, (hl)
+        ld (de), a
+        ld c, 1
+        ret
+vit_1:  db G_VIT0, P_VIT0, G_VIT1D, P_VIT1D, G_VIT2, P_VIT2
+vit_2:  db G_VIT0, P_VIT0, G_VIT1E, P_VIT1E, G_VIT2, P_VIT2
 ; the width A of the bar whose MGX is at HL; none: out of the screen
 br_s:   cp (hl)
         ret z
@@ -1300,6 +1346,8 @@ hud0:   db 120, 9, 16, 16, 0, G_KOM, P_KOM
         db 28, 22, 16, 16, 0, G_RYU, P_RYU + 1
         db 212, 22, 16, 16, 0, G_KEN, P_KEN
         db 228, 22, 16, 16, 0, G_KEN, P_KEN + 1
+        db 100, 24, 16, 16, 0, G_VIT0, P_VIT0
+        db 140, 24, 16, 16, 0, G_VIT0, P_VIT0
 
 ; "n HITS", "K.O.", "SUPER!"
 words:  ld ix, f1
@@ -1313,10 +1361,31 @@ words:  ld ix, f1
         jr z, wd_1
         ld hl, wd_ko
         jr wd_2
-wd_1:   ld a, (introt)
+wd_1:   ld a, (champt)
         or a
+        jr z, wd_3
+        ld a, (wins1)
+        cp 2
+        ld hl, wd_v1
+        jr z, wd_2
+        ld hl, wd_v2
+        jr wd_2
+wd_3:   ld a, (introt)
+        or a
+        jr z, wd_4
+        cp 51
         ld hl, wd_lu
-        jr nz, wd_2
+        jr c, wd_2
+        ld a, (round)
+        ld hl, wd_r1
+        dec a
+        jr z, wd_2
+        ld hl, wd_r2
+        dec a
+        jr z, wd_2
+        ld hl, wd_r3
+        jr wd_2
+wd_4:
         ld a, (superf)
         or a
         ret z
@@ -1327,6 +1396,16 @@ wd_2:   ld de, wx
         jp place
 wd_ko:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_KO, P_KO
+wd_r1:  dw 80, 78
+        db 6, 16, 32, 0, 0x40, G_ROUND1, P_ROUND1
+wd_r2:  dw 80, 78
+        db 6, 16, 32, 0, 0x40, G_ROUND2, P_ROUND2
+wd_r3:  dw 80, 78
+        db 6, 16, 32, 0, 0x40, G_ROUND3, P_ROUND3
+wd_v1:  dw 64, 48
+        db 8, 16, 32, 0, 0x40, G_VENCE1, P_VENCE1
+wd_v2:  dw 64, 48
+        db 8, 16, 32, 0, 0x40, G_VENCE2, P_VENCE2
 wd_lu:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_LUTE, P_LUTE
 wd_su:  dw 88, 48
@@ -2346,6 +2425,12 @@ hu_d:   xor a
         ld (ix + O_LIFE), a
         ld a, 250
         ld (kot), a
+        ld hl, wins2                    ; the round is the other one's
+        ld a, (ix + O_ME)
+        or a
+        jr z, hu_w
+        dec hl
+hu_w:   inc (hl)
         ld a, 24
         ld (stopt), a
         ld a, SN_KO
@@ -2362,6 +2447,11 @@ hu_7:   push af
         ret
 
 ; ---------------------------------------------------------------- the fight
+newmatch:
+        ld hl, 0
+        ld (wins1), hl
+        ld a, 1
+        ld (round), a
 reset:  ld hl, objs
         ld de, f1
         ld bc, 7 * OSIZE
@@ -2379,10 +2469,62 @@ reset:  ld hl, objs
         ld (stopt), a
         ld (aipos), a
         ld (aiguard), a
-        ld a, 40
+        ld (champt), a
+        ld a, 115
         ld (aitime), a
-        ld a, 60
+        ld a, 110                       ; "ROUND n", then "LUTE!"
         ld (introt), a
+        ret
+
+; the round is over: two won, and it is the match
+over:   ld ix, f1
+        ld a, (wins1)
+        cp 2
+        jr z, ov_1
+        ld ix, f2
+        ld a, (wins2)
+        cp 2
+        jr z, ov_1
+        ld hl, round
+        inc (hl)
+        jp reset
+ov_1:   ld a, 255
+        ld (champt), a
+        ld a, (cam)                     ; he stands in the middle, alone
+        add a, 128
+        ld (ix + O_X), a
+        ld a, 0
+        adc a, a
+        ld (ix + O_X + 1), a
+        xor a
+        ld (s1 + O_ON), a
+        ld (s2 + O_ON), a
+        ld (e1 + O_ON), a
+        ld (e2 + O_ON), a
+        ld (e3 + O_ON), a
+        ld (f1 + O_CTIME), a
+        ld (f2 + O_CTIME), a
+        ret
+; the winner's picture: four seconds, or a blow after the first one
+champ:  dec a
+        ld (champt), a
+        jp z, newmatch
+        cp 195
+        jr nc, ch_1
+        ld a, (pads + 2)
+        ld hl, pads + 6
+        or (hl)
+        jp nz, newmatch
+ch_1:   call champion
+        call winner
+        jp advance
+; IX = the match's winner
+champion:
+        ld ix, f1
+        ld a, (wins1)
+        cp 2
+        ret z
+        ld ix, f2
         ret
 
 logic:  ld hl, fart
@@ -2395,12 +2537,15 @@ logic:  ld hl, fart
         jr c, lg_0
         xor a
 lg_0:   ld (farn), a
-lg_1:   ld a, (kot)
+lg_1:   ld a, (champt)
+        or a
+        jp nz, champ
+        ld a, (kot)
         or a
         jr z, lg_2
         dec a
         ld (kot), a
-        jp z, reset
+        jp z, over
 lg_2:   ld a, (stopt)                   ; a hit stop: only the sparks move
         or a
         jr z, lg_3

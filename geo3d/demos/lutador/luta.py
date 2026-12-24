@@ -127,6 +127,13 @@ def main():
     hud = {}; f = lambda n, ix: hud.__setitem__(n, tile(ix))
     for c, n in ((3, "CHEIO"), (5, "VAZIO"), (7, "FORCA"), (9, "FUNDO"), (4, "SUPER"), (1, "BRANCO")): f(n, np.full((16, 16), c, "u1"))
     yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("RYU", text("RYU", 12, 32, 16, 1)); f("KEN", text("KEN", 12, 32, 16, 1)); f("KOM", text("KO", 10, 16, 16, 3)); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3)); f("LUTE", text("LUTE!", 26, 80, 32, 3)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 10, 32, 16, 9))
+    def balls(a, b):                                               # rounds won: a ring, or a full one
+        y, x = np.mgrid[0:16, 0:16]; o = np.zeros((16, 16), "u1")
+        for cx, on in ((3.5, a), (11.5, b)): d = np.hypot(x - cx, (y - 4) * .85); o[d < 3.9] = 1; o[d < 2.7] = 3 if on else 9
+        return o
+    f("VIT0", balls(0, 0)); f("VIT1E", balls(1, 0)); f("VIT1D", balls(0, 1)); f("VIT2", balls(1, 1))
+    for i in "123": f("ROUND" + i, text("ROUND " + i, 21, 96, 32, 3))
+    f("VENCE1", text("RYU VENCE!", 21, 128, 32, 3)); f("VENCE2", text("KEN VENCE!", 21, 128, 32, 3))
     ds = [tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)]; put("T_DIG", b"".join(bytes([(t[2] // 256) << 4, (t[2] % 256 // 16) << 4 | t[1] // 16]) for t in ds)); sprite = {f"P_{n}": (t[2] % 256 // 16) << 4 | t[1] // 16 for n, t in hud.items()}; sprite.update({f"G_{n}": (t[2] // 256) << 4 for n, t in hud.items()})
     # ---- the stage
     F, rate = cenario.load(f"{base}/{C['cenario']}"); P = [tuple(map(int, p.split(","))) for p in C["telhados"].split()]; line = cenario.roof_line(F[0], P, 4); hor = int(C["horizonte"]); chao = int(C["chao"]); roof = np.where(line < hor - 6, line - 4, line); far, mm = cenario.split(F, roof, hor)

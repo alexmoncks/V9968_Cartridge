@@ -69,6 +69,7 @@ o `.cfg` só traz números de poses e coordenadas.
 ```sh
 python3 luta.py luta.cfg        # out/luta/LUTA_98.ROM e LUTA_88.ROM
 xvfb-run python3 testar_luta.py 98   # compara a tela do emulador com um modelo da cena
+PARTIDA=1 xvfb-run -a python3 testar_luta.py 98   # o mesmo, com K.O. frequentes: rounds e vencedor
 ```
 
 | | Jogador 1 (Ryu) | Jogador 2 (Ken) |
@@ -87,7 +88,9 @@ Um golpe especial defendido ainda tira 2 de vida. O computador joga com Ken até
 tocar em qualquer controle; TAB troca. G vitória, ESPAÇO pausa, N avança.
 
 Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se fazem as sequências
-que o contador "HITS" mostra. A vida acaba em K.O. e a luta recomeça.
+que o contador "HITS" mostra. Vence a partida quem ganha
+dois rounds; as bolinhas sob as barras de vida contam os ganhos. A tela do vencedor dura quatro
+segundos, ou até um golpe, e começa outra partida.
 
 ## Como chega a 60 quadros/s
 
