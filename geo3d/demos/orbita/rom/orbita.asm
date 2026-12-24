@@ -669,6 +669,9 @@ set_src:                                ; R#30 = A if it is not
         ld (hl), a
         pop hl
         ret z
+        push af                         ; the V9968 reads R#30 at every dot: the
+        call ce                         ; copy under way must end first
+        pop af
         out (VDP_CTRL), a
         ld a, 0x80 + 30
         out (VDP_CTRL), a

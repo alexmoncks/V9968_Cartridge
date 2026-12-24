@@ -23,9 +23,14 @@ openmsx -machine C-BIOS_V9968_JP -ext geo3d -cart rom/out/ORBITA_98.ROM -romtype
 | Medido no openMSX | |
 |---|---|
 | Ritmo | atos 1-5 a 20 quadros/s, 6-11 a 30; 122 s no total |
-| Fora do ritmo | 4 de 140 quadros na ignição e 15 de 600 na ISS; os seguintes recuperam |
+| Fora do ritmo | 6 de 140 quadros na ignição e 15 de 600 na ISS; os seguintes recuperam |
 | Carga | cerca de 4 s antes do título; o resto (2 MB) durante os atos 1 a 4 |
 | ROM | 229 de 256 bancos |
+
+**R800** (máquina de teste com C-BIOS; a ROM não troca de CPU sozinha): com o V9968 em
+88h nenhum quadro sai do ritmo, porque só as portas 98h-9Bh têm espera no Turbo R; em 98h
+o ganho é pequeno. A imagem é idêntica à do Z80 em 10 quadros. O filme todo a 30 quadros/s
+ainda não cabe: na ignição, 178 de 210 quadros levam 3 vblanks.
 
 `rom/sim` passa quadros do filme pelo RTL do Geo3D e pelo `vdp_command.v` do HRA!. Em 9
 quadros, de 0 a 11 pontos diferentes em 54.272 contra o openMSX. Tempo de desenho no
