@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Órbita: prévia do demo V9968 + Geo3D</title>
+<meta name="claude:search" content="Prévia de um demo 3D para MSX com V9968 e Geo3D: um foguete na plataforma, a decolagem, a separação dos estágios, a órbita e a acoplagem com a estação espacial. Mostra a cena em pixels de 256 cores ou em three.js, com controle de tempo, paleta e custo por quadro.">
 <style>
 :root{color-scheme:dark;--bg:#10131a;--p:#191e28;--l:#2b3240;--t:#e8ebf1;--m:#9aa4b6;--a:#ffb347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif}
@@ -15,7 +16,7 @@ aside{display:grid;gap:12px;align-content:start}section{background:var(--p);bord
 dl{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin:0;font-size:13px}dt{color:var(--m)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #pal{width:160px;height:160px;border-radius:4px}.pl{display:flex;gap:12px}.pl ul{list-style:none;margin:0;padding:0;font-size:12px;color:var(--m);display:grid;align-content:space-between}#vram{width:100%;height:auto}
 #acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#acts button{font-size:12px;padding:5px 8px}#carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg)}#erro{color:#ff9d8f;font-size:13px}
-@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}body[data-mode=dois] .tela{grid-template-columns:1fr}.tela figure{max-width:none}}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}body[data-mode=dois] .tela{grid-template-columns:1fr}.tela figure{max-width:none}button,#acts button{min-height:44px;font-size:14px}#scrub{flex:1 1 100%;order:-1;height:44px}}
 </style></head><body data-mode="geo"><div id="carga">Gerando texturas e paletas…</div>
 <main><div><div class="tela"><figure id="fg"><canvas id="geo" width="1024" height="848"></canvas><figcaption>Geo3D: 256×212, SCREEN 8, 256 cores de 32.768</figcaption></figure><figure id="f3"><canvas id="three" width="1024" height="848"></canvas><figcaption>three.js: mesmas malhas e câmera, cor cheia</figcaption></figure></div>
 <div class="ctl"><button id="play">Pausar</button><input id="scrub" type="range" min="0" step="0.033" value="0" aria-label="Tempo do demo"><button data-m="geo">Geo3D</button><button data-m="three">three.js</button><button data-m="dois">Lado a lado</button></div><div id="acts"></div><div id="erro"></div></div>
