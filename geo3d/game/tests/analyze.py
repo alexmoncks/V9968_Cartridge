@@ -340,10 +340,16 @@ def frames_check(run, only_mode=None):
 
 # ---------------------------------------------------------------- gif
 def gif(run, out, first=0, last=10 ** 9, step=1, scale=2, ms=67):
+    """the captures of flips first..last (every step-th) as an animated GIF;
+    for VECTOR RAID's logs (tests/raid.tcl, 5 fields) not the mode-change
+    snapshots (m*.bin) nor the frames of the boot (mode 0, or RAM not set
+    yet: a mode above 6)"""
     caps = []
     for p in read_log(run):
         if p[0] == "C":
             n = int(p[1])
+            if len(p) == 5 and (os.path.basename(p[4]).startswith("m") or not 1 <= int(p[3]) <= 6):
+                continue
             if first <= n < last and (n - first) % step == 0:
                 path = p[4] if os.path.exists(p[4]) else os.path.join(run, os.path.basename(p[4]))
                 caps.append(path)

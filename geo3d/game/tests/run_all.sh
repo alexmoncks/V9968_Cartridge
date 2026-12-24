@@ -20,7 +20,7 @@
 set -e
 cd "$(dirname "$0")/.."
 PY=${PY:-~/venv/bin/python}
-bash build.sh > /dev/null
+bash build64.sh > /dev/null
 R=tests/run_tests.sh
 run() { bash $R "$@" > /dev/null; }
 run cbios smoke 10
