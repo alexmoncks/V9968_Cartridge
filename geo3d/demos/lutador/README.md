@@ -68,21 +68,35 @@ o `.cfg` só traz números de poses e coordenadas.
 
 ```sh
 python3 luta.py luta.cfg        # out/luta/LUTA_98.ROM e LUTA_88.ROM
-python3 testar_luta.py 98       # compara com um modelo da cena
+xvfb-run python3 testar_luta.py 98   # compara a tela do emulador com um modelo da cena
 ```
 
-← → andam, ↑ pula (com direção, salto mortal), ↓ abaixa; Z soco, X chute, A e S fortes;
-C Hadouken, V Shoryuken, B Tatsumaki; G vitória; K liga e desliga o adversário; ESPAÇO pausa, N avança.
+← → andam, ↑ pula (com direção, salto mortal), ↓ abaixa; Z soco, X chute, A e S fortes; abaixado,
+Z e X são os golpes baixos; C Hadouken, V Shoryuken, B Tatsumaki; **D Super**, com a barra de baixo
+cheia; G vitória; K liga e desliga o adversário; ESPAÇO pausa, N avança.
 
-O cenário achatado vira três camadas (`cenario.py`): a cidade, com a fumaça animada, mais
-lenta; galpões e trens; e o chão em faixas de 4 linhas, mais rápidas quanto mais perto. Tudo
-é redesenhado a cada quadro. Paleta: 31 cores por lutador, 160 no cenário, 29 nos efeitos.
+Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se fazem as sequências
+que o contador "HITS" mostra. A vida acaba em K.O. e a luta recomeça.
 
-| Tempo por quadro no openMSX | ms |
+## Como chega a 60 quadros/s
+
+| Parte | Como é feita |
 |---|---|
-| cidade, galpões e trens | 9,8 |
-| chão em 19 faixas | 9,0 |
-| lutadores, bolas, sombras e nomes | 4,1 |
-| lógica (cada passo) | 2,0 |
+| lutadores, bolas, faíscas, sombras, barras | sprites do modo 3, 15 cores cada; a pose nova é copiada para a folha de sprites só quando muda |
+| trens e chão | uma imagem parada de 512 pontos; uma interrupção de linha troca a rolagem a cada 6 linhas |
+| cidade e telhados | a única parte redesenhada (81 linhas), e só quando a câmera ou a fumaça mudam |
+| fundo do Super | outra página da VRAM: basta apontar para ela |
 
-Passa dos 16,7 ms de um retraço: são 30 quadros/s, com a luta calculada a 60 passos/s.
+Os comandos do VDP ficam numa fila, e ele desenha enquanto o Z80 calcula a luta. `SPLITNOP`, em
+`luta.asm`, acerta o instante da troca de rolagem; foi ajustado no openMSX e pode precisar de
+ajuste no cartucho. Os sons são do PSG (`sons.py`).
+
+| Medido no openMSX, 98h e 88h | |
+|---|---|
+| tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis |
+| atrasos | 10 em 4215 quadros |
+| tela real × modelo (`testar_luta.py`) | 48 telas, nenhum ponto diferente |
+
+O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
+pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no
+commit d21486e.

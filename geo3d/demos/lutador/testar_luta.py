@@ -1,40 +1,86 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""testar_luta.py [98|88] : plays the fight in openMSX (OPENMSX, OPENMSX_SYSTEM_DATA) with
-keys pressed at random and compares every 3rd picture with a model of the scene."""
+"""testar_luta.py [98|88] [shots] : plays the fight in openMSX with random keys, pauses it
+now and then, and compares the emulator's screen with a model of the scene drawn from
+the fighters' state alone. Needs a display (xvfb-run). OPENMSX, OPENMSX_SYSTEM_DATA."""
 import json, os, random, subprocess, sys
 import numpy as np
-port = (sys.argv + ["98"])[1]; D = os.path.dirname(os.path.abspath(__file__)) + "/out/luta"; T = D + "/teste" + port; os.makedirs(T, exist_ok=True)
-E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 1024, 256); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]
-rnd = random.Random(7); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80)]
-keys = "k 0.3 5 8 0x10; k 6 6 8 0x80;" + "".join(f"k {12.5 + i * .3:.2f} {rnd.choice((.06, .25)):.2f} {r} {m};" for i in range(50) for r, m in [rnd.choice(K)])
-v, q, ext = ("VDP", "physical VRAM", []) if port == "98" else ("V9968", "physical V9968 VRAM", ["-ext", "HRA_V9968"])
-open(T + "/t.tcl", "w").write(f"""set renderer none
-set throttle off
-set o [open t.bin w]; fconfigure $o -translation binary; set on 0
-proc k {{t d r m}} {{ after time $t "keymatrixdown $r $m"; after time [expr {{$t+$d}}] "keymatrixup $r $m" }}
-proc fl {{}} {{ global o on; set f [expr {{[debug read memory 0xC001]+256*[debug read memory 0xC002]}}]
- if {{!$on && $f == 1}} {{ set on 1; {keys} after time 28 {{ close $::o; exit }} }}
- if {{$on && $f % 3 == 0}} {{ set pg [expr {{([debug read "{v} regs" 2] >> 5) & 1}}]; puts -nonewline $o [debug read_block memory 0xC000 0x80][debug read_block "{q}" [expr {{$pg*32768}}] 27136][debug read_block "{q}" [expr {{65536+$pg*32768}}] 27136] }} }}
-debug set_watchpoint write_mem 0xC002 {{}} fl
-after time 90 exit
+from PIL import Image
+port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", "24"])[2] or 24) if len(sys.argv) > 2 else 24; D = os.path.dirname(os.path.abspath(__file__)) + "/out/luta"; T = D + "/teste" + port; os.makedirs(T, exist_ok=True)
+E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int)
+L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {b: d4(b) for b in range(2, 16)}
+rnd = random.Random(int(os.environ.get("SEED", 11))); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80), (3, 2)]
+t = 0; ev = []
+for i in range(N):
+    for _ in range(4): r, m = rnd.choice(K); ev.append(f"k {t + rnd.uniform(0, .7):.2f} {rnd.choice((.05, .3, .6))} {r} {m}")
+    if i % 6 == 3: ev.append(f"after time {t + .1:.2f} {{debug write memory 0xC08E 64}}")
+    t += rnd.uniform(.8, 1.3); ev += [f"k {t:.2f} 0.04 8 1", f"after time {t + .06:.2f} {{set throttle on}}", f"after time {t + .28:.2f} {{foto {i}; set throttle off}}", f"k {t + .33:.2f} 0.04 8 1"]; t += .4
+v = "VDP" if port == "98" else "V9968"
+open(T + "/t.tcl", "w").write("""set throttle off
+set maxframeskip 0
+set go 0
+proc k {t d r m} { after time $t "keymatrixdown $r $m"; after time [expr {$t+$d}] "keymatrixup $r $m" }
+proc foto {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x180]; close $o; screenshot -raw [pwd]/f_$i.png }
+proc go {} { if {$::go || [machine_info time] < 8} return; set ::go 1
+catch { set ::videosource V9968 }
+""" + "\n".join(ev) + f"""
+after time {t + .3:.2f} {{ puts stderr "atrasos [expr {{[debug read memory 0xC003]+256*[debug read memory 0xC004]}}] quadros [expr {{[debug read memory 0xC001]+256*[debug read memory 0xC002]}}]"; exit }} }}
+debug set_watchpoint write_mem 0xC005 {{$::wp_last_value==1}} go
+after time 200 exit
 """)
 open(T + "/s.xml", "w").write("<!DOCTYPE settings SYSTEM 'settings.dtd'>\n<settings><settings/><bindings/></settings>\n")
-subprocess.run([os.environ.get("OPENMSX", "openmsx"), "-setting", "s.xml", "-machine", "C-BIOS_V9968_JP" if port == "98" else "C-BIOS_MSX2+"] + ext + ["-cart", f"{D}/LUTA_{port}.ROM", "-romtype", "ASCII16", "-script", "t.tcl"], cwd=T, capture_output=True, timeout=110)
-R = 128 + 54272; d = np.fromfile(T + "/t.bin", "u1"); d = d[:len(d) // R * R].reshape(-1, R); s8 = lambda b: int(b) - 256 * (b > 127); YA, YH, YC, TOP, NB = (E[k] for k in ("YA", "YH", "YC", "MTOP", "NBAND")); bad = 0; an = set(); cams = set()
-wide = lambda y, h, gap: np.concatenate([V[1, y:y + h], V[1, y + gap:y + gap + h]], 1)
-def put(e, c, X, Y):
-    ys, xs = np.nonzero(c); y, x = ys + Y, xs + X; k = (y >= 0) & (y < 212) & (x >= 0) & (x < 256); e[y[k], x[k]] = c[ys[k], xs[k]]
-for r in d:
-    m = r[:128].astype(int); cam = m[12]; cams.add(int(cam)); o = g("T_OFF")[NB * cam:][:NB]; e = np.zeros((212, 256), "u1"); w = lambda y, h, gap, k: wide(y, h, gap)[:, o[k]:o[k] + 256]
-    e[:YA] = w(2 * YA * m[13], YA, YA, 0); e[YA:YH] = w(E["S_FARS"], YH - YA, YH - YA, 0); e[YH:YC] = w(E["S_MIDO"], YC - YH, YC - YH, 1); put(e, w(E["S_MIDT"], YH - TOP, YH - TOP, 1), 0, TOP)
-    for i, y in enumerate(E["ys"]): h = min(E["STRIP"], 212 - y); e[y:y + h] = w(E["S_FLOOR"] + y - YC, h, 212 - YC, 2 + i)
-    for b in (0x50, 0x40): put(e, V[0, 528:536, :56], m[b] + 256 * m[b + 1] - cam - 28, E["FEET"] - 5)
-    for b, n in ((0x50, "KEN"), (0x40, "RYU"), (0x60, "FX"), (0x70, "FOGO")):
-        if not m[b + 10]: continue
-        t = g("T_A_" + n)[8 * m[b + 3]:]; k = g("T_STEP")[5 * (t[2] + 256 * t[3] + m[b + 4]):]; bk, sx, y0, y1, pw, ph, ax, ay = g("T_P_" + n)[8 * k[0]:][:8]; c = V[bk, y0 + 256 * y1:][:ph, sx:sx + pw]; mir = m[b + 2]; X = m[b] + 256 * m[b + 1] - cam; an.add((n, E["names"][m[b + 3]] if b < 0x60 else int(m[b + 3]))); dx = s8(k[1])
-        put(e, c[:, ::-1] if mir else c, X + dx - (pw - 1 - ax) if mir else X - dx - ax, E["FEET"] + s8((k[2] + m[b + 11]) & 255) - ay)
-    e[4:16, 8:40] = V[0, 512:524, :32]; e[4:16, 216:248] = V[0, 512:524, 32:64]
-    p = r[128:].reshape(2, 212, 128); got = np.empty((212, 256), "u1"); got[:, 0::2], got[:, 1::2] = p; n = int((got != e).sum())
-    if n: bad += 1; bad < 4 and print(f"quadro {m[1] + 256 * m[2]}: {n} pontos, linhas {np.nonzero((got != e).any(1))[0][[0, -1]]}, anim {m[0x43]} {m[0x53]}")
-m = d[-1][:128].astype(int); print(f"LUTA_{port}: {len(d)} quadros comparados, {bad} diferentes; câmera de {min(cams)} a {max(cams)}; {len(an)} de 42 animações vistas; {m[3] + 256 * m[4]} atrasos em {m[1] + 256 * m[2]} quadros"); sys.exit(bool(bad))
+for f in os.listdir(T):
+    if f[:2] in ("e_", "f_"): os.remove(f"{T}/{f}")
+r = subprocess.run([os.environ.get("OPENMSX", "openmsx"), "-setting", "s.xml", "-machine", "C-BIOS_V9968_JP" if port == "98" else "C-BIOS_MSX2+"] + ([] if port == "98" else ["-ext", "HRA_V9968"]) + ["-cart", f"{D}/LUTA_{port}.ROM", "-romtype", "ASCII16", "-script", "t.tcl"], cwd=T, capture_output=True, text=True, timeout=115)
+info = [l for l in r.stderr.splitlines() if l.startswith("atrasos")]
+s8 = lambda b: int(b) - 256 * (b > 127); YH, YC, YA, TOP, NB, ST, FEET = (E[k] for k in ("YH", "YC", "YA", "MTOP", "NBAND", "STRIP", "FEET")); C = lambda i: pal[i] * 255 / 31
+# sprite sheet picture by name
+def tile(n, w, h): p, q = E["P_" + n], E["G_" + n] >> 4; return S4[2][q * 256 + (p >> 4) * 16:][:h, (p & 15) * 16:][:, :w]
+class Scene:
+    def __init__(s, bg): s.im = C(bg).astype(float); s.n = np.zeros(212, int); s.L = []
+    def add(s, x, y, ix, ps, tp=0, w=None, h=None, mir=0):                # first added = on top
+        if mir: ix = ix[:, ::-1]
+        w, h = ix.shape[1] if w is None else w, h or ix.shape[0]
+        if w > 0: s.L.append((x, y, ix[np.arange(h) * ix.shape[0] // h][:, np.arange(w) * ix.shape[1] // w], ps, tp))
+    def draw(s):
+        done = np.zeros((212, 256), bool); im = s.im; out = im.copy()
+        for x, y, ix, ps, tp in s.L:
+            for i in range(0, ix.shape[1], 16 if ix.shape[1] % 16 == 0 and tp != 2 and ix.shape[0] not in (4, 6, 8, 10) else 999):
+                if x + i < 256 and x + i + 16 > 0: s.n[max(0, y):max(0, min(212, y + (128 if ps in (2, 4, 5) else ix.shape[0])))] += 1
+            yy, xx = np.nonzero(ix); c = ix[yy, xx]; yy, xx = yy + y, xx + x; k = (yy >= 0) & (yy < 212) & (xx >= 0) & (xx < 256); yy, xx, c = yy[k], xx[k], c[k]; k = ~done[yy, xx]; yy, xx, c = yy[k], xx[k], c[k]; f = tp / 4
+            out[yy, xx] = C(ps * 16 + c) * (1 - f) + im[yy, xx] * f; done[yy, xx] = True
+        out[:, :8] = 0; return out
+bad = lim = n = 0; seen = set()
+for i in range(N):
+    if not os.path.exists(f"{T}/f_{i}.png"): continue
+    m = np.fromfile(f"{T}/e_{i}.bin", "u1").astype(int); cam = m[12]; o = g("T_OFF")[NB * cam:][:NB]; n += 1
+    if m[0x1F]: bg = L1[(512 if not m[0x1F] & 4 else 768):][:212].copy()
+    else:
+        bg = np.zeros((212, 256), "u1"); w = lambda a, h, k: np.concatenate([L0[a:a + h], L0[a + h:a + 2 * h]], 1)[:, o[k]:o[k] + 256]; bg[:YA] = w(2 * YA * m[13], YA, 0); bg[YA:YH] = w(E["S_FARS"], YH - YA, 0); t_ = w(E["S_MIDT"], YH - TOP, 1); bg[TOP:YH][t_ > 0] = t_[t_ > 0]; full = np.concatenate([L1[:212], L1[256:468]], 1)
+        bg[YH:YC] = full[YH:YC, o[1]:o[1] + 256]
+        for j, y in enumerate(E["ys"]): bg[y:y + ST] = full[y:y + ST, o[2 + j]:o[2 + j] + 256][:212 - y]
+    q = 1
+    for alt in (1, 2):                                                   # a full gauge blinks: this picture or the last one
+        if not q: break
+        s = Scene(bg); fg = {k: m[0x80 + 32 * j:][:32] for j, k in enumerate(("ryu", "ken", "s1", "s2", "e1", "e2", "e3"))}; r_, k_ = fg["ryu"], fg["ken"]; one = lambda x, y, w, h, nm, pt=16: s.add(x, y, tile(nm, 16, pt), 0, 0, w, h)
+        s.add(120, 9, tile("KOM", 16, 16), 0); one(118 - r_[13], 12, r_[13], 8, "CHEIO"); one(138, 12, k_[13], 8, "CHEIO"); one(14, 12, 104, 8, "VAZIO"); one(138, 12, 104, 8, "VAZIO"); one(13, 11, 106, 10, "BRANCO"); one(137, 11, 106, 10, "BRANCO")
+        for x, q in ((14, r_), (178, k_)): one(x, 206, q[14], 4, "SUPER" if q[14] >= 64 and (m[1] - alt) & 8 else "FORCA")
+        one(13, 205, 66, 6, "FUNDO"); one(177, 205, 66, 6, "FUNDO"); s.add(12, 22, tile("RYU", 32, 16), 0); s.add(212, 22, tile("KEN", 32, 16), 0)
+        def obj(q, who):
+            t = g("T_A_" + who)[8 * q[3]:]; k = g("T_STEP")[5 * (t[2] + 256 * t[3] + q[4]):]; b, sx, y0, y1, w, h, ax, ay = map(int, g("T_P_" + who)[8 * k[0]:][:8]); dx, dy = s8(k[1]), s8(k[2]); X = int(q[0] + 256 * q[1] - cam); mir = int(q[2])
+            ix = S4[2 if who == "FX" else b][y0 + 256 * y1:][:h, sx:sx + w]; seen.add((who, int(q[3]))); s.add(X + dx - (w - 1 - ax) if mir else X - dx - ax, FEET + dy + s8(q[11]) - ay, ix, 5 if q[18] else int(q[21]) & 15, int(q[21]) >> 6, mir=mir)
+        for k in ("e1", "e2", "e3"): fg[k][10] and obj(fg[k], "FX")
+        for x, q in ((14, r_), (164, k_)):
+            if q[16]:
+                for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 44, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
+                s.add(x + 4, 44, tile("HITS", 48, 16), 0)
+        if m[0x22]: s.add(88, 79, tile("KO", 80, 32), 0)
+        elif m[0x1F]: s.add(88, 49, tile("SUPERT", 80, 32), 0)
+        for k in ("s1", "s2"): fg[k][10] and obj(fg[k], "FX")
+        obj(r_, "RYU"); obj(k_, "KEN")
+        for q in (r_, k_): s.add(int(q[0] + 256 * q[1] - cam) - 22, FEET - 4, tile("SOMBRA", 16, 16), 0, 2, 44, 8)
+        e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; q = int((~ok).sum())
+    lim += (s.n > 16).any()
+    if q > 0:
+        bad += 1; yy, xx = np.nonzero(~ok); print(f"foto {i}: {q} pontos, linhas {yy.min()}-{yy.max()} colunas {xx.min()}-{xx.max()}, câmera {cam}, anim {r_[3]} {k_[3]}, sprites por linha {s.n.max()}"); Image.fromarray(np.hstack([a, e, np.repeat(~ok[..., None], 3, 2) * 255.]).clip(0, 255).astype("u1")).save(f"{T}/d_{i}.png")
+print(f"LUTA_{port}: {n} telas comparadas, {bad} diferentes; {lim} com mais de 16 sprites numa linha; {len(seen)} animações vistas; {info}"); sys.exit(bool(bad) or not n)
