@@ -2178,7 +2178,7 @@ start0: ld (ix + O_ANIM), a             ; without sound or events
         ld (ix + O_TIME), a
         ret
 an_snd: db 0, 0, 0, 0, 0, SN_PULO, SN_PULO, SN_GOLPE, SN_GOLPE_FORTE, SN_GOLPE, SN_GOLPE_FORTE, SN_GOLPE, SN_GOLPE_FORTE
-        db 0, SN_GANCHO, SN_GIRO, 0, 0, SN_VITORIA, 0, SN_CARGA, 0, 0, 0, 0
+        db 0, SN_GANCHO, SN_GIRO, 0, 0, 0, 0, SN_CARGA, 0, 0, 0, 0
 
 ; one blank of the object IX
 advance:
