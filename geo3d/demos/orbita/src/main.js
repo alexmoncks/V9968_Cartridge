@@ -4,6 +4,7 @@ import { Geo3D, W, H, CX, CY, COST } from './geo3d.js';
 import { rocketAtlas, padAtlas, smokeAtlas, issAtlas, earthTiles, quantise, EARTH } from './textures.js';
 import { rocket, pad, station, earth, R_EARTH, H_ORBIT } from './models.js';
 import { makeTimeline, blits, TRANS } from './timeline.js';
+import { exportAll } from './export.js';
 const $ = id => document.getElementById(id), rad = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 // ---------------------------------------------------------------- data
@@ -159,5 +160,5 @@ const play = p => { playing = p; $('play').textContent = p ? 'Pausar' : 'Continu
 $('acts').innerHTML = TL.acts.map((a, i) => `<button data-a="${i}">${i + 1}. ${a.name}</button>`).join(''); $('acts').onclick = e => { const a = e.target.dataset.a; if (a) draw(TL.acts[a].t0 + .001); };
 addEventListener('keydown', e => { if (e.target.tagName === 'BUTTON' && e.code === 'Space') return; if (e.code === 'Space') { e.preventDefault(); play(!playing); } if (e.code === 'ArrowRight') draw((T + 1) % TL.total); if (e.code === 'ArrowLeft') draw((T - 1 + TL.total) % TL.total); });
 let acc = 0; const loop = now => { if (playing) { if (last) acc += Math.min(.2, (now - last) / 1000); last = now; if (acc >= 1 / 30) { const k = Math.floor(acc * 30) / 30; acc -= k; draw((T + k) % TL.total); } } requestAnimationFrame(loop); };
-window.demo = { draw, TL, geo, setMode, play, meshes: { R, P, I, E } };
+window.demo = { exportAll: o => exportAll({ TL, PALS, base, stars, glyphs, aim, pitchOf, view, planetView, sortItems, palette, band, blits, transP, zoom, SKY0, STAR0, SMOKE_BANK: 3, THREE, first: [R.s2e, R.core, R.s2, R.ship, R.les, ...P.arms, R.shipE] }, o), draw, TL, geo, setMode, play, meshes: { R, P, I, E } };
 setMode('geo'); $('carga').remove(); requestAnimationFrame(loop);

@@ -4,8 +4,33 @@ Um foguete visto de vários ângulos, a decolagem com a câmera dando 360°, a
 separação dos estágios, a órbita e a acoplagem com a ISS. 121 s, 30 quadros por
 segundo, SCREEN 8 texturizado, com os 4 MB de VRAM.
 
-Estado: **etapa 1, prévia no navegador**. Nada disto rodou ainda no openMSX nem no
-cartucho.
+Estado: **a ROM toca o filme inteiro no openMSX** (fork com V9968 de 4 MB e Geo3D
+v2.0). Ainda não rodou no cartucho. Não há música.
+
+## A ROM
+
+`rom/export.cjs` roda a prévia sem tela e exporta malhas, atlas, letras e, para
+cada quadro, a lista de operações; `rom/build.py` monta `rom/out/ORBITA_98.ROM` e
+`_88.ROM` (4 MB, ASCII16); `rom/orbita.asm` é o tocador, uns 4 KB com tabelas.
+
+```sh
+npm install && npm run build
+node rom/export.cjs 3,3,3,3,3,2,2,2,2,2,2   # vblanks por quadro em cada ato
+python3 rom/build.py                         # precisa de z80asm 1.8
+openmsx -machine C-BIOS_V9968_JP -ext geo3d -cart rom/out/ORBITA_98.ROM -romtype ASCII16
+```
+
+| Medido no openMSX | |
+|---|---|
+| Ritmo | atos 1-5 a 20 quadros/s, 6-11 a 30; 122 s no total |
+| Fora do ritmo | ignição (31 de 140 quadros levam 1 ou 2 vblanks a mais) e 15 de 600 na ISS; os seguintes recuperam |
+| Carga | cerca de 4 s antes do título; o resto (2 MB) durante os atos 1 a 5 |
+| ROM | 229 de 256 bancos |
+
+`rom/sim` passa quadros do filme pelo RTL do Geo3D e pelo `vdp_command.v` do HRA!. Em 9
+quadros, de 0 a 11 pontos diferentes em 54.272 contra o openMSX. Tempo de desenho no
+RTL: ignição 31 ms (limite 50); pior dos quadros medidos a 30 quadros/s 16 ms (limite 33).
+Falta somar o Z80 e a disputa da VRAM com a exibição, que a simulação não tem.
 
 ## A prévia
 
@@ -59,7 +84,8 @@ Regra do Geo3D: face lisa usa BASE abaixo de 128, porque o bit 7 marca textura.
 | 3 | fumaça e nuvens |
 | 4 | página anterior, para as transições |
 | 5-10 | Terra: faixa de 174° × 66° ao longo da órbita, 6 blocos de 256×146 com 7 luzes; as escuras têm as cidades acesas |
-| 12-15 | livres |
+| 12, 13 | cápsula e fumaça com a paleta do espaço |
+| 14, 15 | livres |
 
 ## Orçamento
 
@@ -92,20 +118,14 @@ tem 33,3 ms. São estimativas, sem a disputa da VRAM com a exibição.
   dia e a noite aparecem também no horizonte.
 - **Transições**: cortina, caixa e empurra são HMMM; o zoom é um LRMM da página.
 
-## Riscos a resolver na passagem
+## O que mudou em relação à prévia
 
-1. **Carga das texturas.** São cerca de 2,2 MB na VRAM com as cópias de luz. Mandar tudo
-   pelo Z80 leva mais de 10 s: carregar por parte, atrás do título e das cenas leves.
-2. **Ignição**: é o quadro mais caro. Se passar do tempo no VDP real, cai a fumaça
-   primeiro.
-3. **Geo3D v2.0** ainda não está no firmware oficial nem rodou em hardware. Na v1.0
-   (255 vértices) a cena precisa ser recarregada por partes.
-4. Faces que cruzam o plano próximo somem: as câmeras foram escolhidas para evitar isso.
-5. Não há música ainda.
+- Os atos 1 a 5 são a 20 quadros por segundo: o Z80 gasta de 10 a 15 ms mandando ordens.
+- Peças que se movem juntas (estágios, nave, braços) vão num RUN só.
+- A Terra usa a mesma cópia para os dois níveis de luz mais altos, para caber na ROM.
+- No espaço, foguete e fumaça têm outra cópia, com a paleta de lá (bancos 12 e 13).
 
-## Próximas etapas
+## Falta
 
-1. Aprovar roteiro, câmeras e cores nesta prévia.
-2. Exportar malhas, matrizes por quadro, atlas e paletas para binário.
-3. Conferir quadros no modelo bit a bit (`geo3d/sim`) contra a prévia.
-4. ROM em Z80 e teste no openMSX com 4 MB; depois o cartucho.
+1. Rodar no cartucho: precisa do firmware com Geo3D v2.0, que ainda não é o oficial.
+2. Música e sons.

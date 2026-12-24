@@ -66,10 +66,11 @@ const puff = (g, x, y, r, seed, c0, c1, blobs, flat = 1) => {
   pts.sort((a, b) => b[1] - a[1]);
   for (const [px, py, pr] of pts) for (let k = 0; k < 4; k++) { const t = k / 3; g.fillStyle = `rgb(${c0.map((c, i) => c + (c1[i] - c) * t | 0)})`; g.beginPath(); g.arc(px - pr * .22 * t, py - pr * .3 * t, pr * (1 - t * .55), 0, 7); g.fill(); }
 };
-export const SMOKE = [[0, 0, 64, 64], [64, 0, 64, 64], [128, 0, 64, 64], [192, 0, 64, 64]], CLOUD = [[0, 64, 128, 64], [128, 64, 128, 64]], GLOW = [[0, 128, 64, 64], [64, 128, 64, 64]];
+export const SMOKE = [[0, 0, 64, 64], [64, 0, 64, 64], [128, 0, 64, 64], [192, 0, 64, 64]], CLOUD = [[0, 64, 64, 64], [64, 64, 64, 64], [128, 64, 64, 64], [192, 64, 64, 64]], GLOW = [[0, 128, 64, 64], [64, 128, 64, 64]];
 export const smokeAtlas = () => new Atlas('fumaça e nuvens', 3, 192, 1, g => {
   for (let i = 0; i < 4; i++) puff(g, 32 + 64 * i, 32, 30, 40 + i, [120, 116, 116], [238, 234, 228], 20);
-  for (let i = 0; i < 2; i++) { g.save(); g.beginPath(); g.rect(128 * i, 64, 128, 64); g.clip(); g.translate(64 + 128 * i, 98); g.scale(2, 1); puff(g, 0, 0, 29, 60 + i, [176, 192, 214], [252, 252, 252], 26, .55); g.restore(); }
+  // square: LRMM has one step for both axes
+  for (let i = 0; i < 4; i++) { g.save(); g.beginPath(); g.rect(64 * i, 64, 64, 64); g.clip(); puff(g, 32 + 64 * i, 98, 29, 60 + i, [176, 192, 214], [252, 252, 252], 26, .55); g.restore(); }
   for (let i = 0; i < 2; i++) puff(g, 32 + 64 * i, 160, 30, 80 + i, [214, 74, 18], [255, 236, 150], 18);
 });
 export const issAtlas = () => new Atlas('estação', 11, 128, 7, g => {
