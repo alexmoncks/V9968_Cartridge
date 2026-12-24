@@ -27,7 +27,7 @@ VDP_PAL:    equ PORT_BASE + 2
 VDP_IND:    equ PORT_BASE + 3
 VDP_PORT4:  equ PORT_BASE + 4
 LIFEMAX:    equ 104
-SPLITNOP:   equ 11
+SPLITNOP:   equ 0
 GAUGEMAX:   equ 64
 BODY:       equ 34              ; the fighters' bodies stay this far apart
 F_VOLTA:    equ 0
@@ -40,9 +40,9 @@ frame:      equ 0xC001          ; 2: pictures shown
 late:       equ 0xC003          ; 2: blanks without a new picture
 ready:      equ 0xC005          ; 1: the hidden picture is complete
 paused:     equ 0xC006
-hold:       equ 0xC008          ; 0 left 1 right 2 up 3 down 4 space 5 N 6 K 7 G
+hold:       equ 0xC008          ; the pad of the fighter being handled: 0 left 1 right 2 up 3 down
 hit:        equ 0xC009
-hold2:      equ 0xC00A          ; 0 Z 1 X 2 A 3 S 4 C 5 V 6 B 7 D
+hold2:      equ 0xC00A          ; 0 punch 1 kick 2, 3 strong 4 Hadouken 5 Shoryuken 6 Tatsumaki 7 Super
 hit2:       equ 0xC00B
 cam:        equ 0xC00C
 farn:       equ 0xC00D
@@ -51,7 +51,11 @@ aion:       equ 0xC00F
 shown:      equ 0xC010          ; 0 / 1: city place, attribute and scroll tables on show
 hid:        equ 0xC011          ; the others
 sptr:       equ 0xC012          ; 2: next entry of the scroll table on show
-pend:       equ 0xC014          ; keys pressed during a hit stop
+pads:       equ 0xC05C          ; 2 x 4, at each pad: held directions, blows; just pressed; kept from a stop
+sys:        equ 0xC064          ; space, N, TAB, G: held, just pressed
+syshit:     equ 0xC065
+introt:     equ 0xC066          ; blanks before the fight begins
+aiguard:    equ 0xC067          ; Ken's mind about the attack under way: 0 none yet, 1 guard, 2 not
 aipos:      equ 0xC018
 aitime:     equ 0xC019
 foe:        equ 0xC01A          ; 2
@@ -83,6 +87,7 @@ hdmg:       equ 0xC046          ; a hit: damage, answer, stop, sound
 hanim:      equ 0xC047
 hstop:      equ 0xC048
 hsnd:       equ 0xC049
+hlow:       equ 0xC068          ; the blow must be guarded low
 ; objects, IX
 O_X:        equ 0               ; 2
 O_MIR:      equ 2               ; 1: faces right
@@ -107,6 +112,9 @@ O_SHOWN:    equ 22
 O_BHITS:    equ 23              ; fireball: hits left
 O_BWAIT:    equ 24
 O_ME:       equ 25
+O_BACK:     equ 26              ; he holds back: he guards
+O_H1:       equ 27              ; the last four directions, newest first (numpad, facing right)
+O_HT:       equ 31              ; blanks since the last one
 OSIZE:      equ 32
 f1:         equ 0xC080
 f2:         equ 0xC0A0
@@ -117,6 +125,23 @@ e2:         equ 0xC120
 e3:         equ 0xC140          ; aura
 sched:      equ 0xC200          ; 2 x 128: R#2, R#26, first line, then R#26, R#27, next line
 satbuf:     equ 0xC300          ; 512
+; sound
+opl:        equ 0xC06A          ; 1: an OPL4 with sample memory
+mticks:     equ 0xC06B          ; blocks of music the OPL4 has played and we have not replaced
+mbank:      equ 0xC06C          ; next block of music: bank,
+mptr:       equ 0xC06D          ; 2: address,
+mcnt:       equ 0xC06F          ; blocks left in the bank,
+mleft:      equ 0xC070          ; 2: and before the loop
+mslot:      equ 0xC072          ; place in the ring, address (low 16 bits)
+maddr:      equ 0xC073          ; 2
+vslot:      equ 0xC075          ; last OPL4 voice used, 1-7
+vkon:       equ 0xC076          ; voices to start at the next picture, a bit each
+wtop:       equ 0xC077          ; samples from this one on do not fit
+mrem:       equ 0xC079          ; eighths left of the block being written
+tarm:       equ 0xC07A          ; 1: the OPL4's timer may interrupt (from the blank to MASKL)
+MASKL:      equ 70
+tseen:      equ 0xC07B          ; blanks since its last interrupt
+pcmreq:     equ 0xC078          ; digitised voice for the PSG: 1-4
 queue:      equ 0xC500          ; 16 bytes a command: R#30, R#32-R#46
 im2tab:     equ 0xC800
 tab26:      equ 0xCB00          ; and 27 at CC00: R#26, R#27 for an offset
@@ -166,6 +191,9 @@ init:   di
         ld a, 1
         ld (0x7000), a
         call vdp_init
+        if OPL
+        call opl_init
+        endif
         call reset
         ld a, 1
         ld (aion), a
@@ -209,8 +237,13 @@ sc_u:   ld (hl), c
         out (0x99), a
         in a, (0x99)
         endif
-        ld a, 0xFF
+        ld a, MASKL
         ld (sched + 2), a
+        xor a
+        ld (sched + 3), a
+        ld (sched + 4), a
+        ld a, 0xFF
+        ld (sched + 5), a
         ld a, 0x7F
         ld (sched), a
         ld a, 3                         ; MSK, two pages wide
@@ -236,7 +269,12 @@ sc_u:   ld (hl), c
 
 main:   ld a, (ready)                   ; the last picture is on show?
         or a
-        jr nz, main
+        jr z, mn_go
+        if OPL
+        call feed                       ; time to spare: music
+        endif
+        jr main
+mn_go:
         ld a, (shown)
         xor 1
         ld (hid), a
@@ -273,14 +311,18 @@ mn_c:   ld (hl), d
 mn_k:   call keys
         call sound
         call pump
-        ld a, (hit)
-        bit 4, a
+        if OPL
+        call opl_run
+        call pump
+        endif
+        ld a, (syshit)
+        bit 0, a
         jr z, mn_1
         ld a, (paused)
         xor 1
         ld (paused), a
-mn_1:   ld a, (hit)
-        bit 5, a
+mn_1:   ld a, (syshit)
+        bit 1, a
         jr z, mn_2
         ld a, 1
         ld (paused), a
@@ -320,19 +362,25 @@ isr:    push af
         in a, (VDP_CTRL)                ; S#1: bit 0, the line of R#19 is over
         rrca
         jr nc, is_v
-        ; the next line ends some 230 cycles after the interrupt: write then
+        ; the next line ends some 230 cycles after the interrupt: R#26 and R#27
+        ; change there, as close to each other as can be (28 cycles)
         ; (testar_luta.py shows a wrong line where this is early or late)
         ld hl, (sptr)
-        ds SPLITNOP, 0                  ; NOPs
+        push bc
+        push de
         ld a, (hl)
-        out (VDP_CTRL), a
-        ld a, 0x80 + 26
         out (VDP_CTRL), a
         inc hl
-        ld a, (hl)
+        ld b, (hl)
+        ld c, VDP_CTRL
+        ld d, 0x80 + 27
+        ld a, 0x80 + 26
+        ds SPLITNOP, 0                  ; NOPs
         out (VDP_CTRL), a
-        ld a, 0x80 + 27
-        out (VDP_CTRL), a
+        out (c), b
+        out (c), d
+        pop de
+        pop bc
         inc hl
         ld a, (hl)
         out (VDP_CTRL), a
@@ -340,6 +388,18 @@ isr:    push af
         out (VDP_CTRL), a
         inc hl
         ld (sptr), hl
+        ld a, (tarm)                    ; (after the first line only)
+        or a
+        jr z, is_e
+        in a, (0xC4)
+        and 0x20
+        call nz, tick
+        ld a, 4
+        out (0xC4), a
+        ld a, 0x62                      ; the timer goes on in silence
+        out (0xC5), a
+        xor a
+        ld (tarm), a
 is_e:   ld a, 2
         out (VDP_CTRL), a
         ld a, 0x80 + 15
@@ -354,7 +414,51 @@ is_v:   xor a
         out (VDP_CTRL), a
         in a, (VDP_CTRL)                ; S#0: the blank
         rlca
-        jr nc, is_e
+        jr c, is_b
+        ld a, (opl)                     ; the OPL4's timer: one block played
+        or a
+        jr z, is_e
+        in a, (0xC4)
+        and 0x20
+        jr z, is_e
+        call tick
+        jr is_e
+; a block of the music is over. Most ends fall where the timer is masked: the blanks
+; since the last one seen tell how many (20.68 ms a block, 16.69 ms a blank, and the
+; open part is 7.6 ms: never in doubt)
+tick:   ld a, 4
+        out (0xC4), a
+        ld a, 0x80
+        out (0xC5), a
+        ld a, (tseen)
+        and 15
+        add a, tk_t & 255
+        ld l, a
+        ld a, 0
+        adc a, tk_t >> 8
+        ld h, a
+        ld a, (mticks)
+        add a, (hl)
+        ld (mticks), a
+        xor a
+        ld (tseen), a
+        ret
+tk_t:   db 0, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 10, 11, 12
+is_b:   ld a, (opl)
+        or a
+        jr z, is_c
+        ld (tarm), a
+        ld hl, tseen
+        inc (hl)
+        ld a, 4
+        out (0xC4), a
+        ld a, 0x80                      ; an end while masked may have been kept: forget it
+        out (0xC5), a
+        ld a, 4
+        out (0xC4), a
+        ld a, 0x42                      ; timer 2 may interrupt
+        out (0xC5), a
+is_c:
         ld a, (ready)
         or a
         jr z, is_l
@@ -400,7 +504,7 @@ is_s:   ld a, (shown)
         out (VDP_CTRL), a
         inc hl
         ld (sptr), hl
-        jr is_e
+        jp is_e
 
 ; ---------------------------------------------------------------- the queue
 ; pump: the next command, if the last one is over
@@ -582,9 +686,22 @@ scrolls:
         rlca
         rlca
         ld (de), a
+        ld c, a
         inc de
+        call sc_m
         ld a, 0xFF
         ld (de), a
+        ret
+; a first line that changes nothing: there the OPL4's timer is masked
+sc_m:   ld a, MASKL
+        ld (de), a
+        inc de
+        ld a, c
+        ld (de), a
+        inc de
+        xor a
+        ld (de), a
+        inc de
         ret
 sc_n:   ld a, 0x3F
         ld (de), a
@@ -594,7 +711,9 @@ sc_n:   ld a, 0x3F
         rrca
         rrca
         ld (de), a                      ; R#26 = 0 or 32: the city's place
+        ld c, a
         inc de
+        call sc_m
         ld a, YH - 2
         ld (de), a
         inc de
@@ -1194,7 +1313,11 @@ words:  ld ix, f1
         jr z, wd_1
         ld hl, wd_ko
         jr wd_2
-wd_1:   ld a, (superf)
+wd_1:   ld a, (introt)
+        or a
+        ld hl, wd_lu
+        jr nz, wd_2
+        ld a, (superf)
         or a
         ret z
         ld hl, wd_su
@@ -1204,6 +1327,8 @@ wd_2:   ld de, wx
         jp place
 wd_ko:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_KO, P_KO
+wd_lu:  dw 88, 78
+        db 5, 16, 32, 0, 0x40, G_LUTE, P_LUTE
 wd_su:  dw 88, 48
         db 5, 16, 32, 0, 0x40, G_SUPERT, P_SUPERT
 hits:   ld a, (ix + O_CTIME)
@@ -1314,6 +1439,26 @@ sfx:    or a
         push de
         push bc
         dec a
+        if OPL
+        ld e, a
+        ld d, 0
+        ld a, (opl)                     ; a real one?
+        or a
+        jr z, sf_0
+        ld hl, T_SMPFX
+        add hl, de
+        ld a, (hl)
+        ld hl, wtop
+        cp (hl)
+        jr nc, sf_0
+        ld d, 20                        ; (lower than the voices)
+        call sample
+        pop bc
+        pop de
+        pop hl
+        ret
+sf_0:   ld a, e
+        endif
         ld l, a
         ld h, 0
         add hl, hl
@@ -1340,6 +1485,409 @@ sf_1:   ld (chn), a
         pop de
         pop hl
         ret
+; the shout of the fighter IX for the animation A
+voice:
+        if OPL
+        ld e, a
+        ld d, 0
+        ld a, (opl)
+        or a
+        jr z, vo_p
+        ld hl, T_VOZ
+        add hl, de
+        ld a, (ix + O_ME)
+        or a
+        jr z, vo_1
+        ld de, NANIMS
+        add hl, de
+vo_1:   ld a, (hl)
+        ld hl, wtop
+        cp (hl)
+        ret nc
+        ld d, 10
+        jp sample
+vo_p:   ld a, e                         ; the PSG: the Super and the defeat
+        ld b, 1
+        cp AN_SUPER
+        jr z, vo_2
+        inc b
+        cp AN_DERROTA
+        ret nz
+vo_2:   ld a, (ix + O_ME)
+        add a, a
+        add a, b
+        ld (pcmreq), a
+        endif
+        ret
+
+        if OPL
+; ---------------------------------------------------------------- OPL4
+; wave register C = A
+wave:   push af
+        ld a, c
+        out (0x7E), a
+        pop af
+        out (0x7F), a
+        ret
+; the sample A on the next voice, D = attenuation; it starts with the next picture
+; (the chip needs 0.3 ms to read the header)
+sample: ld e, a
+        ld a, (vslot)
+        inc a
+        cp 8
+        jr c, sm_1
+        ld a, 1
+sm_1:   ld (vslot), a
+        ld b, a
+        add a, 0x68                     ; key off
+        ld c, a
+        xor a
+        call wave
+        ld a, b
+        add a, 0x20
+        ld c, a
+        ld a, SFNLO
+        call wave
+        ld a, b
+        add a, 0x08
+        ld c, a
+        ld a, e
+        add a, 0x80                     ; waves 384 on: the headers in RAM
+        call wave
+        ld a, b
+        add a, 0x38
+        ld c, a
+        ld a, SFNHI
+        call wave
+        ld a, b
+        add a, 0x50
+        ld c, a
+        ld a, d
+        add a, a
+        inc a
+        call wave
+        ld a, 1
+sm_2:   add a, a
+        djnz sm_2
+        ld hl, vkon
+        or (hl)
+        ld (hl), a
+        ret
+; once a picture: starts what waits, feeds the music
+opl_run:
+        ld a, (opl)
+        or a
+        jp z, pcm
+        ld hl, vkon
+        ld e, (hl)
+        ld (hl), 0
+        ld c, 0x68
+or_1:   srl e
+        jr nc, or_2
+        ld a, 0x80
+        call wave
+or_2:   inc c
+        ld a, e
+        or a
+        jr nz, or_1
+        ld a, (mticks)                  ; the ring holds 69 blocks ahead: when
+        cp 40                           ; half of them are gone, no more waiting
+        ret c
+        ld b, 8
+or_3:   push bc
+        call feed
+        pop bc
+        djnz or_3
+        ret
+
+; 57 bytes of music to the ring, an eighth of a block, if one is due
+feed:   ld a, (mrem)
+        or a
+        jr nz, fe_2
+        ld hl, mticks
+        or (hl)
+        ret z
+        dec (hl)
+        ld a, 8
+        ld (mrem), a
+        ld c, 2                         ; the address goes on by itself
+        ld a, 0x11
+        call wave
+        inc c
+        ld a, 0x20
+        call wave
+        inc c
+        ld hl, (maddr)
+        ld a, h
+        call wave
+        inc c
+        ld a, l
+        call wave
+        ld de, 456
+        add hl, de
+        ld a, (mslot)
+        inc a
+        cp NRING
+        jr c, fe_1
+        xor a
+        ld hl, RINGLO
+fe_1:   ld (mslot), a
+        ld (maddr), hl
+        jr fe_3
+fe_2:   ld c, 2                         ; the CPU at the sample memory
+        ld a, 0x11
+        call wave
+fe_3:   ld a, 6
+        out (0x7E), a
+        ld a, (mbank)
+        ld (0x7000), a
+        ld hl, (mptr)
+        ld bc, 57 * 256 + 0x7F
+        otir
+        ld (mptr), hl
+        ld a, 1
+        ld (0x7000), a
+        ld c, 2
+        ld a, 0x10
+        call wave
+        ld hl, mrem
+        dec (hl)
+        ret nz
+        ld hl, mcnt                     ; the block is over
+        dec (hl)
+        jr nz, or_5
+        ld (hl), 35
+        ld hl, mbank
+        inc (hl)
+        ld hl, 0x8000
+        ld (mptr), hl
+or_5:   ld hl, (mleft)
+        dec hl
+        ld (mleft), hl
+        ld a, h
+        or l
+        ret nz
+        ld hl, LOOPLEFT
+        ld (mleft), hl
+        ld hl, LOOPP
+        ld (mptr), hl
+        ld a, LOOPB
+        ld (mbank), a
+        ld a, LOOPN
+        ld (mcnt), a
+        ret
+
+opl_init:
+        ld a, 5                         ; NEW, NEW2
+        out (0xC6), a
+        ld a, 3
+        out (0xC7), a
+        ld a, 2
+        out (0x7E), a
+        ex (sp), hl
+        ex (sp), hl
+        in a, (0x7F)
+        and 0xE0
+        cp 0x20                         ; the OPL4's number
+        ret nz
+        ld c, 2
+        ld a, 0x11
+        call wave
+        ld e, 0x03                      ; 200000h + 252 KB, then + 124 KB
+        ld a, 0x55
+        call oi_w
+        ld e, 0x01
+        ld a, 0xAA
+        call oi_w
+        ld e, 0x01
+        call oi_r
+        cp 0xAA
+        ret nz                          ; no sample memory
+        ld e, 0x03
+        call oi_r
+        cp 0x55
+        ld a, NWAVE + 1
+        jr z, oi_1
+        ld a, NWAVE128 + 1              ; 128 KB: only the first samples
+oi_1:   ld (wtop), a
+        ; the picture of the memory, from 200000h: headers, ring, samples
+        ld c, 3
+        ld a, 0x20
+        call wave
+        inc c
+        xor a
+        call wave
+        inc c
+        call wave
+        ld a, 6
+        out (0x7E), a
+        ld b, IMGBANKS
+        ld a, IMGBANK
+oi_2:   ld (0x7000), a
+        push af
+        push bc
+        ld hl, 0x8000
+        ld bc, 0x007F
+        ld d, 64
+oi_3:   otir
+        dec d
+        jr nz, oi_3
+        pop bc
+        pop af
+        inc a
+        djnz oi_2
+        ld a, 1
+        ld (0x7000), a
+        ld c, 2
+        ld a, 0x10
+        call wave
+        ld c, 0xF9                      ; the waves at full level
+        xor a
+        call wave
+        ld hl, MUSP
+        ld (mptr), hl
+        ld a, MUSB
+        ld (mbank), a
+        ld a, MUSN
+        ld (mcnt), a
+        ld hl, MUSLEFT
+        ld (mleft), hl
+        ld hl, RINGLO
+        ld (maddr), hl
+        ; voice 0: the ring, 22050 Hz
+        ld c, 0x20
+        ld a, 1
+        call wave
+        ld c, 0x08
+        ld a, 0x80
+        call wave
+        ld b, 0
+oi_4:   djnz oi_4
+        ld c, 0x38
+        xor a
+        call wave
+        ld c, 0x50
+        ld a, 6 * 2 + 1                 ; steps of 0.375 dB down
+        call wave
+        ; timer 2: 64 steps = 456 samples of the music
+        ld a, 3
+        out (0xC4), a
+        ld a, 256 - 64
+        out (0xC5), a
+        ld a, 4
+        out (0xC4), a
+        ld a, 0x80
+        out (0xC5), a
+        ld a, 4
+        out (0xC4), a
+        ld a, 0x62                      ; timer 2 on, both masked (see tick)
+        out (0xC5), a
+        ld c, 0x68
+        ld a, 0x80
+        call wave
+        ld a, 1
+        ld (opl), a
+        ret
+; A to / from 200000h + E * 64 KB + F000h
+oi_a:   push af
+        ld c, 3
+        ld a, 0x20
+        add a, e
+        call wave
+        inc c
+        ld a, 0xF0
+        call wave
+        inc c
+        xor a
+        call wave
+        inc c
+        pop af
+        ret
+oi_w:   call oi_a
+        jp wave
+oi_r:   call oi_a
+        ld a, 6
+        out (0x7E), a
+        ex (sp), hl
+        ex (sp), hl
+        in a, (0x7F)
+        ret
+
+; no OPL4: a digitised voice on the PSG's volume, while the picture stands
+pcm:    ld a, (pcmreq)
+        or a
+        ret z
+        ld b, a
+        xor a
+        ld (pcmreq), a
+        ld a, b
+        dec a
+        add a, a
+        add a, a
+        ld e, a
+        ld d, 0
+        ld hl, T_PCM
+        add hl, de
+        ld e, (hl)
+        inc hl
+        ld d, (hl)                      ; DE = place in the banks
+        inc hl
+        ld c, (hl)
+        inc hl
+        ld b, (hl)                      ; BC = bytes, two samples each
+        ld a, b
+        or c
+        ret z
+        ld a, d
+        rlca
+        rlca
+        and 3
+        add a, PCMBANK
+        ld (mbank), a
+        ld (0x7000), a
+        ld a, d
+        and 0x3F
+        or 0x80
+        ld d, a
+        ld a, 7                         ; no tone, no noise: only the level
+        out (0xA0), a
+        ld a, 0xBF
+        out (0xA1), a
+        ld a, 8
+        out (0xA0), a
+pc_n1:  ld a, (de)
+        ld h, a
+        rrca
+        rrca
+        rrca
+        rrca
+        and 15
+        out (0xA1), a
+        ld a, 24                        ; 459 cycles a sample with the interrupts: 7800 Hz
+pc_n2:  dec a
+        jr nz, pc_n2
+        ld a, h
+        and 15
+        out (0xA1), a
+        ld a, 17
+pc_n3:  dec a
+        jr nz, pc_n3
+        inc de
+        bit 6, d
+        jr z, pc_n4
+        ld d, 0x80
+        ld a, (mbank)
+        inc a
+        ld (mbank), a
+        ld (0x7000), a
+pc_n4:  dec bc
+        ld a, b
+        or c
+        jr nz, pc_n1
+        ld a, 1
+        ld (0x7000), a
+        ret
+        endif
 sound:  ld ix, psg
         ld bc, 0xBF                     ; C = mixer, B = channel
 sd_1:   ld l, (ix + 0)
@@ -1470,6 +2018,8 @@ start:  ld (ix + O_ANIM), a             ; A = animation
         add hl, de
         ld a, (hl)
         call sfx
+        ld a, (ix + O_ANIM)
+        call voice
 load_time:
         call step_ptr
         inc hl
@@ -1493,7 +2043,7 @@ start0: ld (ix + O_ANIM), a             ; without sound or events
         ld (ix + O_TIME), a
         ret
 an_snd: db 0, 0, 0, 0, 0, SN_PULO, SN_PULO, SN_GOLPE, SN_GOLPE_FORTE, SN_GOLPE, SN_GOLPE_FORTE, SN_GOLPE, SN_GOLPE_FORTE
-        db 0, SN_GANCHO, SN_GIRO, 0, 0, SN_VITORIA, 0, SN_CARGA
+        db 0, SN_GANCHO, SN_GIRO, 0, 0, SN_VITORIA, 0, SN_CARGA, 0, 0, 0, 0
 
 ; one blank of the object IX
 advance:
@@ -1553,7 +2103,15 @@ av_s:   ld (ix + O_STEP), a
 ; ---------------------------------------------------------------- blows
 ; A = the step's event: 1 fireball, 4 the Super's, others a blow:
 ; reach, answer, damage, stop, sound, flame
-event:  dec a
+event:  ld b, 0
+        cp 7
+        jr nz, ev_1
+        inc b
+ev_1:   ld c, a
+        ld a, b
+        ld (hlow), a
+        ld a, c
+        dec a
         jp z, fire
         cp 3
         jp z, bigfire
@@ -1568,7 +2126,6 @@ event:  dec a
         add hl, de
         ld b, (hl)                      ; B = reach
         inc hl
-        ld de, hdmg
         ld a, (hl)
         ld (hanim), a
         inc hl
@@ -1600,6 +2157,7 @@ blowt:  db 48, AN_DANO, 6, 5, SN_ACERTO, 0              ; golpe
         db 0, 0, 0, 0, 0, 0
         db 54, AN_DANO, 7, 6, SN_ACERTO, 1              ; chama
         db 56, AN_QUEDA, 13, 10, SN_ACERTO_FORTE, 1     ; chamaf
+        db 58, AN_QUEDA, 9, 8, SN_ACERTO_FORTE, 0       ; baixo
 ; fire at the fist of IX
 flame:  push bc
         ld iy, e3
@@ -1669,8 +2227,59 @@ can_hit:
         or a
         ret
 
-; IX hits IY: hdmg, hanim, hstop, hsnd
-hurt:   ld a, (iy + O_ANIM)             ; still reeling: one more in a row
+; IX hits IY: hdmg, hanim, hstop, hsnd, hlow
+hurt:   ld a, (iy + O_BACK)             ; does he guard?
+        or a
+        jp z, hu_0
+        ld a, (iy + O_ANIM)
+        ld c, AN_BLOQUEIO
+        cp AN_DEFESA
+        jr z, hu_g
+        cp AN_BLOQUEIO
+        jr z, hu_g
+        ld c, AN_BLOQUEIO_BAIXO
+        cp AN_DEFESA_BAIXA
+        jr z, hu_h
+        cp AN_BLOQUEIO_BAIXO
+        jr z, hu_h
+        cp AN_ABAIXAR
+        jr z, hu_h
+        ld c, AN_BLOQUEIO
+        cp AN_LEVANTAR
+        jr c, hu_g
+        jr hu_0
+hu_g:   ld a, (hlow)                    ; standing: the sweep gets through
+        or a
+        jr nz, hu_0
+hu_h:   ld a, (hdmg)                    ; a guarded special still takes a little
+        cp 10
+        ld b, 0
+        jr c, hu_i
+        ld b, 2
+hu_i:   ld a, (iy + O_LIFE)
+        sub b
+        jr z, hu_0
+        jr c, hu_0
+        ld (iy + O_LIFE), a
+        ld a, (iy + O_GAUGE)
+        add a, 2
+        cp GAUGEMAX
+        jr c, hu_j
+        ld a, GAUGEMAX
+hu_j:   ld (iy + O_GAUGE), a
+        ld (ix + O_HITOK), 1
+        ld a, 3
+        ld (stopt), a
+        ld a, SN_DEFESA
+        call sfx
+        push ix
+        push iy
+        pop ix
+        ld a, c
+        call start0
+        pop ix
+        ret
+hu_0:   ld a, (iy + O_ANIM)             ; still reeling: one more in a row
         cp AN_DANO
         ld a, 1
         jr nz, hu_1
@@ -1742,7 +2351,10 @@ hu_d:   xor a
         jr hu_7
 hu_6:   ld (ix + O_LIFE), a
         ld a, (hanim)
-hu_7:   call start0
+hu_7:   push af
+        call start0
+        pop af
+        call voice
         pop ix
         ret
 
@@ -1763,8 +2375,11 @@ reset:  ld hl, objs
         ld (superf), a
         ld (stopt), a
         ld (aipos), a
+        ld (aiguard), a
         ld a, 40
         ld (aitime), a
+        ld a, 60
+        ld (introt), a
         ret
 
 logic:  ld hl, fart
@@ -1788,10 +2403,10 @@ lg_2:   ld a, (stopt)                   ; a hit stop: only the sparks move
         jr z, lg_3
         dec a
         ld (stopt), a
-        ld a, (pend)
-        ld hl, hit2
-        or (hl)
-        ld (pend), a
+        ld hl, pads + 2
+        call keep
+        ld hl, pads + 6
+        call keep
         jp effects
 lg_3:   ld a, (superf)                  ; a Super opens: only he moves
         or a
@@ -1802,23 +2417,37 @@ lg_3:   ld a, (superf)                  ; a Super opens: only he moves
         call against
         call advance
         jp effects
-lg_4:   ld a, (pend)
-        ld hl, hit2
-        or (hl)
-        ld (hl), a
+lg_4:   ld a, (introt)                  ; "LUTE!"
+        or a
+        jr z, lg_5
+        dec a
+        ld (introt), a
         xor a
-        ld (pend), a
+        ld (pads), a
+        ld (pads + 2), a
+        ld (pads + 4), a
+        ld (pads + 6), a
+lg_5:
         ld ix, f1
         call against
         ld iy, f2
         call face
+        ld hl, pads
+        call takepad
         call player
         call advance
         ld ix, f2
         call against
         ld iy, f1
         call face
-        call robot
+        ld hl, pads + 4
+        call takepad
+        ld a, (aion)
+        or a
+        push af
+        call nz, robot
+        pop af
+        call z, player
         call advance
         call bodies
         call pump
@@ -1868,6 +2497,24 @@ ef_1:   ld a, (ix + O_ON)
         ret z
         jp advance
 
+; HL -> presses just made; those of a stop wait in the next byte
+keep:   ld a, (hl)
+        inc hl
+        or (hl)
+        ld (hl), a
+        ret
+; HL = pad: to hold and hit2
+takepad:
+        ld a, (hl)
+        ld (hold), a
+        inc hl
+        inc hl
+        ld a, (hl)
+        inc hl
+        or (hl)
+        ld (hl), 0
+        ld (hit2), a
+        ret
 ; the other fighter and the fireball of IX
 against:
         ld a, (ix + O_ME)
@@ -2037,6 +2684,8 @@ bl_2:   ld a, l
         ld (hstop), a
         ld a, SN_EXPLOSAO
         ld (hsnd), a
+        xor a
+        ld (hlow), a
         ld b, AN_DANO
         ld (ix + O_BWAIT), 4
         dec (ix + O_BHITS)
@@ -2163,13 +2812,26 @@ super:  ld (ix + O_GAUGE), 0
 
 player: ld a, (kot)
         or a
-        jr nz, winner
+        jp nz, winner
+        call motion
+        call holdback
         call flags
         bit F_LIVRE, a
-        jr nz, pl_1
+        jp nz, pl_1
         ld a, (ix + O_ANIM)
         cp AN_ABAIXAR
         jr z, pl_c
+        cp AN_LEVANTAR
+        jr nz, pl_u
+        ld a, (hit2)
+        or a
+        ret z
+        jp pl_1
+pl_u:   ld a, (ix + O_ANIM)
+        cp AN_DEFESA
+        jr z, pl_d
+        cp AN_DEFESA_BAIXA
+        jr z, pl_d
         call cancels                    ; a blow that landed: into a special
         ret nz
         ld a, (hit2)
@@ -2188,8 +2850,33 @@ player: ld a, (kot)
 pl_s:   ld a, (ix + O_GAUGE)
         cp GAUGEMAX
         ret c
-        jr super
-pl_c:   ld a, (hit2)                    ; crouching: low blows
+        jp super
+; guarding: until he lets go or the danger is over
+pl_d:   ld a, (hit2)
+        or a
+        jp nz, pl_1
+        ld a, (ix + O_BACK)
+        or a
+        jr z, pl_e
+        call danger
+        jp z, pl_e
+guard:  ld b, AN_DEFESA                 ; (also from robot)
+        ld a, (hold)
+        bit 3, a
+        jp z, pl_l
+        ld b, AN_DEFESA_BAIXA
+        jp pl_l
+pl_e:   ld a, AN_PARADO
+        jp start
+pl_c:   ld a, (ix + O_BACK)
+        or a
+        jr z, pl_c1
+        call danger
+        jr nz, guard
+pl_c1:  ld a, (hit2)                    ; crouching: specials, low blows
+        and 0xF0
+        jp nz, pl_1
+        ld a, (hit2)
         bit 0, a
         ld b, AN_SOCO_BAIXO
         jp nz, pl_go
@@ -2219,11 +2906,19 @@ pl_2:   rrca
         call flags
         bit F_LIVRE, a
         ret z
-        ld a, (hit)
-        bit 7, a
+        ld a, (ix + O_ME)
+        or a
+        jr nz, pl_g
+        ld a, (syshit)
+        bit 3, a
         ld b, AN_VITORIA
-        jr nz, pl_go
-        ld a, (hold)
+        jp nz, pl_go
+pl_g:   ld a, (ix + O_BACK)
+        or a
+        jr z, pl_h
+        call danger
+        jp nz, guard
+pl_h:   ld a, (hold)
         ld c, a
         bit 2, c
         jr z, pl_3
@@ -2255,6 +2950,186 @@ pl_l:   ld a, (ix + O_ANIM)
 pl_go:  ld a, b
         jp start
 blows:  db AN_SOCO, AN_CHUTE, AN_SOCO_FORTE, AN_CHUTE_FORTE, AN_HADOUKEN, AN_SHORYUKEN, AN_TATSUMAKI
+; O_BACK: he holds away from the other one
+holdback:
+        ld a, (hold)
+        ld c, a
+        ld a, (ix + O_MIR)              ; faces right: away is left (bit 0)
+        xor 1
+        inc a
+        and c
+        ld (ix + O_BACK), a
+        ret
+; NZ: the other one attacks near, or his fireball comes
+danger: push bc
+        push ix
+        ld iy, (foe)
+        ld ix, (foe)
+        ld a, (ix + O_ANIM)
+        cp AN_SOCO
+        jr c, dg_1
+        cp AN_TATSUMAKI + 1
+        jr c, dg_n
+        cp AN_SUPER
+        jr nz, dg_1
+dg_n:   ld a, (ix + O_ANIM)
+        cp AN_HADOUKEN
+        jr z, dg_1
+        pop ix
+        push ix
+        ld l, (ix + O_X)
+        ld h, (ix + O_X + 1)
+        ld e, (iy + O_X)
+        ld d, (iy + O_X + 1)
+        call dist
+        cp 100
+        jr c, dg_y
+dg_1:   ld iy, s2                       ; the other one's fireball
+        ld a, (iy + O_ME)
+        pop ix
+        push ix
+        ld a, (ix + O_ME)
+        or a
+        jr z, dg_2
+        ld iy, s1
+dg_2:   ld a, (iy + O_ON)
+        or a
+        jr z, dg_0
+        ld a, (iy + O_ANIM)
+        cp FX_IMPACTO
+        jr z, dg_0
+        ld l, (ix + O_X)
+        ld h, (ix + O_X + 1)
+        ld e, (iy + O_X)
+        ld d, (iy + O_X + 1)
+        call dist
+        cp 110
+        jr nc, dg_0
+dg_y:   pop ix
+        pop bc
+        or 1
+        ret
+dg_0:   pop ix
+        pop bc
+        xor a
+        ret
+; the last directions, and what they mean with a punch or a kick:
+; 236 P Hadouken, 623 P Shoryuken, 214 K Tatsumaki, 236 PK Super,
+; forward and a blow: the strong one
+motion: ld a, (hold)                    ; 0 left 1 right 2 up 3 down
+        bit 0, (ix + O_MIR)
+        jr nz, mo_1
+        ld c, a                         ; as if facing right
+        and 0x0C
+        ld b, a
+        ld a, c
+        rrca
+        and 1
+        or b
+        ld b, a
+        ld a, c
+        rlca
+        and 2
+        or b
+mo_1:   and 15
+        ld c, a                         ; C: 0 back 1 forward 2 up 3 down
+        ld b, 0
+        ld hl, numpad
+        add hl, bc
+        ld a, (hl)
+        or a
+        jr z, mo_2
+        cp (ix + O_H1)
+        jr z, mo_2
+        ld b, a
+        ld a, (ix + O_H1 + 2)
+        ld (ix + O_H1 + 3), a
+        ld a, (ix + O_H1 + 1)
+        ld (ix + O_H1 + 2), a
+        ld a, (ix + O_H1)
+        ld (ix + O_H1 + 1), a
+        ld (ix + O_H1), b
+        ld (ix + O_HT), 0
+mo_2:   inc (ix + O_HT)
+        ld a, (ix + O_HT)
+        cp 18
+        jr c, mo_3
+        xor a                           ; too long ago: forgotten
+        ld (ix + O_H1), a
+        ld (ix + O_H1 + 1), a
+        ld (ix + O_H1 + 2), a
+        ld (ix + O_HT), a
+mo_3:   ld a, (hit2)
+        and 3
+        ret z
+        ld e, a                         ; E: 1 punch, 2 kick, 3 both
+        ld a, (ix + O_H1)
+        cp 6
+        jr nz, mo_4
+        ld a, (ix + O_H1 + 1)           ; ... 2 3 6 (after a 6: Shoryuken)
+        cp 3
+        jr nz, mo_f
+        ld a, (ix + O_H1 + 2)
+        cp 2
+        jr nz, mo_f
+        ld a, e
+        cp 3
+        ld d, 0x80
+        jr z, mo_s
+        cp 1
+        jr nz, mo_f
+        ld d, 0x10
+        ld a, (ix + O_H1 + 3)
+        cp 6
+        jr nz, mo_s
+        ld d, 0x20
+mo_s:   ld a, (hit2)
+        and 0xFC
+        or d
+        ld (hit2), a
+        ld (ix + O_H1), 5               ; used
+        ret
+mo_4:   cp 3
+        jr nz, mo_5
+        ld a, (ix + O_H1 + 1)           ; 6 2 3
+        cp 2
+        ret nz
+        ld a, (ix + O_H1 + 2)
+        cp 6
+        ret nz
+        bit 0, e
+        ret z
+        ld d, 0x20
+        jr mo_s
+mo_5:   cp 4
+        ret nz
+        ld a, (ix + O_H1 + 1)           ; 2 1 4
+        cp 1
+        ret nz
+        ld a, (ix + O_H1 + 2)
+        cp 2
+        ret nz
+        bit 1, e
+        ret z
+        ld d, 0x40
+        jr mo_s
+mo_f:   bit 1, c                        ; (never with a jump)
+        ld a, (hold)
+        bit 2, a
+        ret nz
+        ld a, (hit2)                    ; forward held: strong
+        ld d, a
+        and 3
+        rlca
+        rlca
+        ld e, a
+        ld a, d
+        and 0xFC
+        or e
+        ld (hit2), a
+        ret
+;                back/forward/up/down: 0 1 2 3 4 5 6 7 8 9 A B ...
+numpad: db 0, 4, 6, 0, 8, 7, 9, 0, 2, 1, 3, 0, 0, 0, 0, 0
 ; Z: IX is in a normal blow that landed
 cancels:
         ld a, (ix + O_ANIM)
@@ -2272,12 +3147,52 @@ cn_n:   or 1
 robot:  ld a, (kot)
         or a
         jp nz, winner
-        ld a, (hit)
-        bit 6, a
+        call danger                     ; an attack: he guards three times in five
+        jr nz, rb_d
+        xor a
+        ld (aiguard), a
+        ld (ix + O_BACK), a
+        ld a, (ix + O_ANIM)
+        cp AN_DEFESA
+        jp z, pl_e
+        cp AN_DEFESA_BAIXA
+        jp z, pl_e
+        jr rb_1
+rb_d:   ld a, (aiguard)
+        or a
+        jr nz, rb_e
+        ld a, r
+        and 0x7F
+        cp 76
+        ld a, 1
+        jr c, rb_f
+        inc a
+rb_f:   ld (aiguard), a
+rb_e:   dec a
+        ld a, 0
+        jr nz, rb_g
+        inc a
+rb_g:   ld (ix + O_BACK), a
         jr z, rb_1
-        ld a, (aion)
-        xor 1
-        ld (aion), a
+        ld a, (ix + O_ANIM)
+        cp AN_DEFESA
+        jr z, rb_h
+        cp AN_DEFESA_BAIXA
+        jr z, rb_h
+        call flags
+        bit F_LIVRE, a
+        jr z, rb_1
+rb_h:   xor a
+        ld (hold), a
+        push ix                         ; low against the sweep
+        ld ix, (foe)
+        ld a, (ix + O_ANIM)
+        pop ix
+        cp AN_RASTEIRA
+        jp nz, guard
+        ld a, 8
+        ld (hold), a
+        jp guard
 rb_1:   call cancels
         jr nz, rb_4
         ld (ix + O_HITOK), 2            ; one time in four he goes on
@@ -2289,10 +3204,6 @@ rb_1:   call cancels
 rb_4:   call flags
         bit F_LIVRE, a
         ret z
-        ld a, (aion)
-        or a
-        ld b, AN_PARADO
-        jp z, pl_l
         ld hl, aitime
         ld a, (hl)
         or a
@@ -2337,24 +3248,84 @@ row:    ld b, a
         cpl
         ret
 ; the table: row, mask, bit of the result
-keys:   ld hl, kt1
+; pads: C held directions, B held blows -> held, blows, pressed (blows), kept
+keys:   ld hl, ks0
         call scan
-        ld hl, (hold)                   ; L = hold, H = hit
-        ld a, l
+        ld a, (sys)
         cpl
         and c
-        ld h, a
-        ld l, c
-        ld (hold), hl
-        ld hl, kt2
+        ld (syshit), a
+        ld a, c
+        ld (sys), a
+        ld hl, k1d
         call scan
-        ld hl, (hold2)
-        ld a, l
+        push bc
+        ld hl, k1b
+        call scan
+        pop de                          ; E = directions, C = blows
+        ld a, 0x8F                      ; joystick 1 (bit 7: kana lamp off)
+        call joy
+        ld hl, pads
+        call pad
+        ld hl, k2d
+        call scan
+        push bc
+        ld hl, k2b
+        call scan
+        pop de
+        ld a, 0xCF
+        call joy
+        ld a, c                         ; the second player joins
+        or e
+        jr z, ky_n
+        xor a
+        ld (aion), a
+ky_n:   ld a, (syshit)
+        bit 2, a
+        jr z, ky_m
+        ld a, (aion)
+        xor 1
+        ld (aion), a
+ky_m:   ld hl, pads + 4
+pad:    ld (hl), e
+        inc hl
+        ld a, (hl)
         cpl
         and c
-        ld h, a
-        ld l, c
-        ld (hold2), hl
+        ld (hl), c
+        inc hl
+        ld (hl), a
+        ret
+; A = PSG register 15: adds that joystick to E and C
+joy:    ld b, a
+        ld a, 15
+        out (0xA0), a
+        ld a, b
+        out (0xA1), a
+        ld a, 14
+        out (0xA0), a
+        in a, (0xA2)
+        cpl
+        ld b, a                         ; 0 up 1 down 2 left 3 right 4 A 5 B
+        and 3
+        rlca
+        rlca
+        or e
+        ld e, a
+        ld a, b
+        rrca
+        rrca
+        and 3
+        or e
+        ld e, a
+        ld a, b
+        rlca
+        rlca
+        rlca
+        rlca
+        and 3
+        or c
+        ld c, a
         ret
 scan:   ld c, 0
 kb_1:   ld a, (hl)
@@ -2370,8 +3341,11 @@ kb_1:   ld a, (hl)
         ld c, a
 kb_2:   inc hl
         jr kb_1
-kt1:    db 8, 0x10, 1, 8, 0x80, 2, 8, 0x20, 4, 8, 0x40, 8, 8, 0x01, 16, 4, 0x08, 32, 4, 0x01, 64, 3, 0x10, 128, 0xFF
-kt2:    db 5, 0x80, 1, 5, 0x20, 2, 2, 0x40, 4, 5, 0x01, 8, 3, 0x01, 16, 5, 0x08, 32, 2, 0x80, 64, 3, 0x02, 128, 0xFF
+ks0:    db 8, 0x01, 1, 4, 0x08, 2, 7, 0x08, 4, 3, 0x10, 8, 0xFF
+k1d:    db 8, 0x10, 1, 8, 0x80, 2, 8, 0x20, 4, 8, 0x40, 8, 0xFF
+k1b:    db 5, 0x80, 1, 5, 0x20, 2, 2, 0x40, 4, 5, 0x01, 8, 3, 0x01, 16, 5, 0x08, 32, 2, 0x80, 64, 3, 0x02, 128, 0xFF
+k2d:    db 3, 0x80, 1, 4, 0x02, 2, 3, 0x40, 4, 4, 0x01, 8, 0xFF       ; J L I K
+k2b:    db 5, 0x04, 1, 4, 0x10, 2, 1, 0x01, 4, 1, 0x02, 8, 5, 0x40, 16, 3, 0x20, 32, 4, 0x04, 64, 4, 0x20, 128, 0xFF ; U O 8 9 Y H M P
 
 victim:     equ 0xC04A          ; 2: who gets a blow or a fireball
 objs:   dw 190                          ; Ryu

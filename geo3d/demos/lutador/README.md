@@ -71,9 +71,20 @@ python3 luta.py luta.cfg        # out/luta/LUTA_98.ROM e LUTA_88.ROM
 xvfb-run python3 testar_luta.py 98   # compara a tela do emulador com um modelo da cena
 ```
 
-← → andam, ↑ pula (com direção, salto mortal), ↓ abaixa; Z soco, X chute, A e S fortes; abaixado,
-Z e X são os golpes baixos; C Hadouken, V Shoryuken, B Tatsumaki; **D Super**, com a barra de baixo
-cheia; G vitória; K liga e desliga o adversário; ESPAÇO pausa, N avança.
+| | Jogador 1 (Ryu) | Jogador 2 (Ken) |
+|---|---|---|
+| andar, pular, abaixar | setas | J L, I, K |
+| soco, chute; fortes | Z X; A S | U O; 8 9 |
+| Hadouken, Shoryuken, Tatsumaki | C V B | Y H M |
+| Super, com a barra de baixo cheia | D | P |
+| joystick | porta 1 | porta 2 |
+
+No joystick (e nas teclas) valem os comandos, com o lutador virado para a direita: ↓↘→ soco Hadouken,
+→↓↘ soco Shoryuken, ↓↙← chute Tatsumaki, ↓↘→ com os dois botões Super; frente e botão, golpe forte.
+
+**Defesa**: segurar para trás quando o outro ataca. Em pé, a rasteira passa; abaixado, defende tudo.
+Um golpe especial defendido ainda tira 2 de vida. O computador joga com Ken até o segundo jogador
+tocar em qualquer controle; TAB troca. G vitória, ESPAÇO pausa, N avança.
 
 Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se fazem as sequências
 que o contador "HITS" mostra. A vida acaba em K.O. e a luta recomeça.
@@ -89,13 +100,29 @@ que o contador "HITS" mostra. A vida acaba em K.O. e a luta recomeça.
 
 Os comandos do VDP ficam numa fila, e ele desenha enquanto o Z80 calcula a luta. `SPLITNOP`, em
 `luta.asm`, acerta o instante da troca de rolagem; foi ajustado no openMSX e pode precisar de
-ajuste no cartucho. Os sons são do PSG (`sons.py`).
+ajuste no cartucho.
+
+## Som
+
+`[sons]`, em `luta.cfg`, diz o trecho em segundos de cada música, efeito e voz. Os arquivos ficam em
+`folhas/sons/` e não acompanham o repositório; sem eles a ROM tem 1 MB e só os efeitos do PSG.
+
+| | Com OPL4 (MoonSound) | Sem OPL4 |
+|---|---|---|
+| música | 8 bits, 22050 Hz, da ROM para um anel de 1,4 s na RAM do OPL4 | não há |
+| efeitos e vozes | 12403 Hz, 7 canais | efeitos sintetizados no PSG |
+| vozes no PSG | | 4 bits, 7800 Hz, só no Super e na derrota: o jogo para enquanto fala |
+
+A placa precisa de 256 KB de RAM de amostras; com 128 KB entram a música e parte dos efeitos. O timer 2
+do chip conta os blocos tocados. Ele só pode interromper entre o retraço e a linha 70, para não
+atrasar a troca de rolagem; os blocos que terminam fora daí são deduzidos pelos retraços (`tick`).
+A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de timbres vazia.
 
 | Medido no openMSX, 98h e 88h | |
 |---|---|
-| tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis |
-| atrasos | 10 em 4215 quadros |
-| tela real × modelo (`testar_luta.py`) | 48 telas, nenhum ponto diferente |
+| tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis (antes da música) |
+| atrasos | 1 a 2% dos quadros; sem OPL4, mais as paradas da voz no PSG |
+| tela real × modelo (`testar_luta.py`) | 80 telas, com e sem OPL4, nenhum ponto diferente |
 
 O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
 pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no

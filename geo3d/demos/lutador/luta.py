@@ -10,17 +10,18 @@ from celulas import cells
 HERE = os.path.dirname(os.path.abspath(__file__)); W, H = 256, 212; SX, SY = 256 / 384, 212 / 224
 PSET = dict(hud=0, fx=1, ryu=2, fogo=3, ken=4, branco=5); STAGE = (96, 160)   # palette sets of the sprites (15 colours each), then the stage
 HUD = [(255, 255, 255), (0, 0, 0), (255, 224, 32), (255, 144, 0), (232, 32, 16), (96, 8, 8), (80, 240, 255), (32, 96, 255), (64, 72, 96), (255, 248, 176)]
-FLAGS = dict(volta=1, segura=2, livre=4, ar=8); EVENTS = dict(tiro=1, golpe=2, forte=3, super=4, chama=5, chamaf=6)
+FLAGS = dict(volta=1, segura=2, livre=4, ar=8); EVENTS = dict(tiro=1, golpe=2, forte=3, super=4, chama=5, chamaf=6, baixo=7)
 
 
 def read(path):
-    c = dict(lutador={}, anim={"ryu": {}, "ken": {}, "fx": {}}, cenario={}); sec = None
+    c = dict(lutador={}, anim={"ryu": {}, "ken": {}, "fx": {}}, cenario={}, sons={}); sec = None
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.split("#")[0].strip()
         if not l: continue
         if l[0] == "[": sec = l.strip("[]"); continue
         k, v = [x.strip() for x in l.split(":", 1)] if ":" in l else sys.exit(f"{path}, linha {n}: falta ':'")
         if sec in c["anim"]: c["anim"][sec][k] = (v, n)
+        elif sec == "sons": c["sons"][k] = v
         else: c["cenario"][k] = v
     return c
 
@@ -125,7 +126,7 @@ def main():
     # ---- HUD sprites
     hud = {}; f = lambda n, ix: hud.__setitem__(n, tile(ix))
     for c, n in ((3, "CHEIO"), (5, "VAZIO"), (7, "FORCA"), (9, "FUNDO"), (4, "SUPER"), (1, "BRANCO")): f(n, np.full((16, 16), c, "u1"))
-    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("RYU", text("RYU", 12, 32, 16, 1)); f("KEN", text("KEN", 12, 32, 16, 1)); f("KOM", text("KO", 10, 16, 16, 3)); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3))
+    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("RYU", text("RYU", 12, 32, 16, 1)); f("KEN", text("KEN", 12, 32, 16, 1)); f("KOM", text("KO", 10, 16, 16, 3)); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3)); f("LUTE", text("LUTE!", 26, 80, 32, 3)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 10, 32, 16, 9))
     ds = [tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)]; put("T_DIG", b"".join(bytes([(t[2] // 256) << 4, (t[2] % 256 // 16) << 4 | t[1] // 16]) for t in ds)); sprite = {f"P_{n}": (t[2] % 256 // 16) << 4 | t[1] // 16 for n, t in hud.items()}; sprite.update({f"G_{n}": (t[2] // 256) << 4 for n, t in hud.items()})
     # ---- the stage
     F, rate = cenario.load(f"{base}/{C['cenario']}"); P = [tuple(map(int, p.split(","))) for p in C["telhados"].split()]; line = cenario.roof_line(F[0], P, 4); hor = int(C["horizonte"]); chao = int(C["chao"]); roof = np.where(line < hor - 6, line - 4, line); far, mm = cenario.split(F, roof, hor)
@@ -141,14 +142,19 @@ def main():
     L1[yh:H] = mq[yh:, :256]; L1[256 + yh:256 + H] = mq[yh:, 256:]; L1[512:512 + H] = backdrop(q, 0); L1[768:768 + H] = backdrop(q, 1)
     vel = [float(C["vel_cidade"]), float(C["vel_meio"])]; st = int(C["faixa"]); pe = int(C["pes"]); ys = list(range(yc, H, st)); CAM = w - 256; mid = CAM / 2; sp = vel + [vel[1] + (1 - vel[1]) * min(1, (v - yc) / (pe - 12 - yc)) for v in ys]
     put("T_OFF", b"".join(bytes(int(np.floor(mid + (c - mid) * s + .5)) for s in sp) for c in range(CAM + 1)))
-    import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd)
+    import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd); au = sons.build(cfg["sons"], base, names); ne = len(sons.EFFECTS); put("T_SMPFX", au["fx"] if au else b"\xff" * ne); put("T_VOZ", au["voz"] if au else b"\xff" * (2 * len(names))); put("T_PCM", au["psgptr"] if au else bytes(16))
     put("T_PAL", pal.tobytes()); pages = [k for k in range(256) if V.reshape(256, -1)[k].any()]; pages.sort(key=lambda k: (k not in (24, 25, 26, 27), k)); put("T_UP", bytes([len(pages)]) + bytes(pages)); assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
-    eq = dict(CAM_MAX=CAM, WORLD=w, FEET=pe, NBAND=len(sp), NSTRIP=len(ys), STRIP=st, YH=yh, YC=yc, YA=ya, MTOP=top, NFAR=len(fq), FARRATE=rate, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
+    # the sound after the pictures: OPL4 memory, digitised PSG, music (35 blocks of 456 a bank)
+    nb = 2 + len(pages); ab = []; pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; q = dict(OPL=0)
+    if au:
+        PB = sons.CHUNK * sons.PERBANK; im, ps = pad(au["image"]), pad(au["psg"]); mu = [au["music"][i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(au["music"]), PB)]; ab = im + ps + mu; m0 = nb + len(im) + len(ps); total = au["ni"] + au["nl"]; at = lambda c: (m0 + c // sons.PERBANK, 0x8000 + c % sons.PERBANK * sons.CHUNK, sons.PERBANK - c % sons.PERBANK)
+        first = lambda c: c if c < total else au["ni"] + (c - au["ni"]) % au["nl"]; s0, l0 = at(first(sons.RING)), at(au["ni"]); q = dict(OPL=1, IMGBANK=nb, IMGBANKS=len(im), NWAVE=au["n"], NWAVE128=au["n128"], IMGSIZE_L=len(au["image"]) & 0xFFFF, IMGSIZE_H=len(au["image"]) >> 16, PCMBANK=nb + len(im), MUSB=s0[0], MUSP=s0[1], MUSN=s0[2], MUSLEFT=total - first(sons.RING), LOOPB=l0[0], LOOPP=l0[1], LOOPN=l0[2], LOOPLEFT=au["nl"], NRING=sons.RING, RINGLO=sons.HEAD, SFNLO=(sons.SFN & 127) << 1 | 1, SFNHI=0xF0 | sons.SFN >> 7)
+    eq = dict(**q, NANIMS=len(names), CAM_MAX=CAM, WORLD=w, FEET=pe, NBAND=len(sp), NSTRIP=len(ys), STRIP=st, YH=yh, YC=yc, YA=ya, MTOP=top, NFAR=len(fq), FARRATE=rate, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
     os.makedirs(HERE + "/out/inc", exist_ok=True)
     for port in ("98", "88"):
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
-        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(V.reshape(256, -1)[k].tobytes() for k in pages); size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
+        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(V.reshape(256, -1)[k].tobytes() for k in pages) + b"".join(ab); assert len(rom) <= 1 << 22, "a ROM passaria de 4 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
     json.dump(dict(eq, names=names, sp=sp, ys=ys, sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); open(out + "/b1.bin", "wb").write(b1)
     print(f"cenário {w}x{H}, {len(fq)} quadros; {len(ys)} faixas de chão; poses até o banco {shelf[0]}, linha {shelf[1] + shelf[3]}; tabelas {len(b1)} bytes; ROM de {size // 1024} KB")
 
