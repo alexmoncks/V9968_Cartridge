@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Órbita: prévia do demo V9968 + Geo3D</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--p:#191e28;--l:#2b3240;--t:#e8ebf1;--m:#9aa4b6;--a:#ffb347}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+.tela{display:grid;gap:10px;grid-template-columns:1fr}figure{margin:0}figcaption{color:var(--m);font-size:13px;padding:4px 2px}
+canvas{display:block}.tela canvas{width:100%;height:auto;aspect-ratio:256/212;background:#000;border-radius:6px}#geo{image-rendering:pixelated}
+.tela figure{max-width:calc((100vh - 190px)*1.2075);width:100%;margin:auto}
+body[data-mode=geo] #f3,body[data-mode=three] #fg{display:none}body[data-mode=dois] .tela{grid-template-columns:1fr 1fr}
+.ctl{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}#scrub{flex:1;min-width:140px;accent-color:var(--a)}
+button{background:var(--p);color:var(--t);border:1px solid var(--l);border-radius:6px;padding:7px 11px;font:inherit;font-size:14px;cursor:pointer}button:hover{border-color:var(--m)}button:focus-visible{outline:2px solid var(--a)}button[aria-pressed=true]{background:var(--a);color:#1a1206;border-color:var(--a)}
+aside{display:grid;gap:12px;align-content:start}section{background:var(--p);border:1px solid var(--l);border-radius:8px;padding:12px}h1{font-size:19px;margin:0}h2{font-size:14px;margin:0 0 8px;color:var(--m);font-weight:600}
+#ms{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}.trk{height:8px;background:#0c0f15;border-radius:4px;overflow:hidden;margin:6px 0 10px}#bar{height:100%;background:#58b980}#bar.warn{background:#e0b040}#bar.over{background:#e2574c}
+dl{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin:0;font-size:13px}dt{color:var(--m)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#pal{width:160px;height:160px;border-radius:4px}.pl{display:flex;gap:12px}.pl ul{list-style:none;margin:0;padding:0;font-size:12px;color:var(--m);display:grid;align-content:space-between}#vram{width:100%;height:auto}
+#acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#acts button{font-size:12px;padding:5px 8px}#carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg)}#erro{color:#ff9d8f;font-size:13px}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}body[data-mode=dois] .tela{grid-template-columns:1fr}.tela figure{max-width:none}}
+</style></head><body data-mode="geo"><div id="carga">Gerando texturas e paletas…</div>
+<main><div><div class="tela"><figure id="fg"><canvas id="geo" width="1024" height="848"></canvas><figcaption>Geo3D: 256×212, SCREEN 8, 256 cores de 32.768</figcaption></figure><figure id="f3"><canvas id="three" width="1024" height="848"></canvas><figcaption>three.js: mesmas malhas e câmera, cor cheia</figcaption></figure></div>
+<div class="ctl"><button id="play">Pausar</button><input id="scrub" type="range" min="0" step="0.033" value="0" aria-label="Tempo do demo"><button data-m="geo">Geo3D</button><button data-m="three">three.js</button><button data-m="dois">Lado a lado</button></div><div id="acts"></div><div id="erro"></div></div>
+<aside><section><h1 id="ato"></h1><div id="tempo" style="color:var(--m)"></div></section>
+<section><h2>Tempo estimado do quadro (limite 33,3 ms a 30 quadros por segundo)</h2><span id="ms"></span> ms<div class="trk"><div id="bar"></div></div><dl id="st"></dl></section>
+<section><h2>Paleta deste quadro</h2><div class="pl"><canvas id="pal" width="160" height="160"></canvas><ul><li>0–7 texto</li><li>8–95 materiais, 7 luzes</li><li>96–111 fogo (animado)</li><li>120–127 estrelas (animado)</li><li>128–223 texturas</li><li>224–255 céu (animado)</li></ul></div></section>
+<section><h2>4 MB de VRAM, 16 bancos de 256 KB</h2><canvas id="vram" width="320" height="104"></canvas></section></aside></main>
+<script>/*BUNDLE*/</script></body></html>
