@@ -2056,7 +2056,10 @@ advance:
         ld a, (ix + O_STEP)
         cp 5
         jr nc, av_1
-av_2:   call anim_ptr
+av_2:   ld a, (superf)                  ; a Super's opening: on the spot
+        or a
+        jr nz, av_1
+        call anim_ptr
         inc hl
         inc hl
         inc hl
