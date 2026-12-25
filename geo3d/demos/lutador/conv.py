@@ -11,6 +11,7 @@ import argparse, json, os, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
+from memo import memo
 HERE = os.path.dirname(os.path.abspath(__file__)); W, H = 256, 212
 F1, F2, BG = 32, 64, 96                    # palette: fighter 1 (32-63), fighter 2 (64-95), scenery (96-255)
 MAXANIM = 24
@@ -52,6 +53,7 @@ def anchor(m):
     ys, xs = np.nonzero(m); low = xs[ys >= ys.max() - max(2, (ys.max() - ys.min()) // 8)]; return int((low.min() + low.max()) // 2)
 
 
+@memo
 def kmeans(px, k, seed=1):
     u, n = np.unique(px, axis=0, return_counts=True)
     if len(u) <= k: return u.astype(float)

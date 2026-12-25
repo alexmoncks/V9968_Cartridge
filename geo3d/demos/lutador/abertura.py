@@ -209,7 +209,7 @@ class Opening:
         P = s.pal[d["pal"]]; P = (P * 31 / 255).round() * 255 / 31; bg = np.full((H, W), BLACK, "u1") if d["plane"] is None else None
         if bg is None:
             p = s.planes[d["plane"]]; p = np.hstack([p, np.zeros_like(p)]) if d["plane"] in ("rosa", "alfa") else p; y = (np.arange(H) + d.get("vy", 0)) % 256; p = np.vstack([p, np.zeros((256 - len(p), p.shape[1]), "u1")]) if len(p) < 256 else p; off = np.zeros(H, int)
-            for l, o in d["scroll"]: off[l:] = o
+            for l, o in d.get("scroll", [(0, 0)]): off[l:] = o
             bg = p[y[:, None], (np.arange(W)[None] + off[:, None]) % p.shape[1]]
         im = P[bg]; done = np.zeros((H, W), bool); out = im.copy(); n = np.zeros(H, int)
         for e in d["draw"]:

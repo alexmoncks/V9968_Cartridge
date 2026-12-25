@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT
 """luta.py [luta.cfg] : two fighters and an animated stage with parallax -> out/luta/LUTA_98.ROM, _88.ROM.
 The .cfg names the sheets (which stay on your machine) and the poses; see README.md."""
-import json, os, re, subprocess, sys
+import json, os, pickle, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-import cenario, conv, telas
+import cenario, conv, filme, telas
 from celulas import cells
 HERE = os.path.dirname(os.path.abspath(__file__)); W, H = 256, 212; SX, SY = 256 / 384, 212 / 224
 PSET = dict(hud=0, fx=1, ryu=2, fogo=3, ken=4, branco=5); STAGE = (96, 160)   # palette sets of the sprites (15 colours each), then the stage
@@ -14,14 +14,14 @@ FLAGS = dict(volta=1, segura=2, livre=4, ar=8); EVENTS = dict(tiro=1, golpe=2, f
 
 
 def read(path):
-    c = dict(lutador={}, anim={"ryu": {}, "ken": {}, "fx": {}}, cenario={}, sons={}, telas={}); sec = None
+    c = dict(lutador={}, anim={"ryu": {}, "ken": {}, "fx": {}}, cenario={}, sons={}, telas={}, demo={}); sec = None
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.split("#")[0].strip()
         if not l: continue
         if l[0] == "[": sec = l.strip("[]"); continue
         k, v = [x.strip() for x in l.split(":", 1)] if ":" in l else sys.exit(f"{path}, linha {n}: falta ':'")
         if sec in c["anim"]: c["anim"][sec][k] = (v, n)
-        elif sec in ("sons", "telas"): c[sec][k] = v
+        elif sec in ("sons", "telas", "demo"): c[sec][k] = v
         else: c["cenario"][k] = v
     return c
 
@@ -148,29 +148,48 @@ def main():
     for i, f_ in enumerate(fq): layer(f"FAR{i}", f_[:ya])
     layer("FARS", fq[0][ya:]); layer("MIDT", np.where(mask[top:yh], mq[top:yh], 0))
     L1[yh:H] = mq[yh:, :256]; L1[256 + yh:256 + H] = mq[yh:, 256:]; L1[512:512 + H] = backdrop(q, 0); L1[768:768 + H] = backdrop(q, 1)
+    # ---- the opening, if its video is here
+    vid = f"{base}/{C['abertura']}" if "abertura" in C else ""; film = filme.opening(vid, HERE + "/out/abertura.pkl") if os.path.exists(vid) else None
     # ---- the menus: bank 5, lines 0, 256, 512; each picture its own 160 colours, and the stage's three lights
     tl = cfg["telas"]; pth = lambda n: f"{base}/{tl[n]}" if n in tl else None; grounds = []
-    for i, a in enumerate((telas.title(sheets, full, pth("titulo")), telas.fighters(sheets, pth("lutador")), telas.stages(full, pth("arena")))):
+    for i, a in enumerate((filme.title(film) if film and not (pth("titulo") and os.path.exists(pth("titulo"))) else telas.title(sheets, full, pth("titulo")), telas.fighters(sheets, pth("lutador")), telas.stages(full, pth("arena")))):
         px = np.unique(a.reshape(-1, 3).round().astype("u1"), axis=0); c_ = conv.kmeans(a.reshape(-1, 3).round().astype("u1"), k); V[5].reshape(1024, 256)[256 * i:256 * i + H] = (p0 + conv.near(a.reshape(-1, 3), c_).reshape(H, 256)).astype("u1"); grounds.append(c_)
     grounds += [telas.light(cols, i) for i in range(3)]; put("T_FUNDO", b"".join(np.vstack([conv.q5(g_), np.zeros((k - len(g_), 3), "u1")]).astype("u1").tobytes() for g_ in grounds)); coat = lambda c: np.vstack([np.zeros((1, 3), "u1"), conv.q5(c), np.zeros((15 - len(c), 3), "u1")]).astype("u1").tobytes()
     put("T_COR", b"".join(coat(c) for w_ in ("ryu", "ken") for c in (look[w_], telas.other(look[w_], w_)))); pal[p0:p0 + len(grounds[0])] = conv.q5(grounds[0])
+    fl = filme.build(film, V, pal, grounds[0], V[5].reshape(1024, 256)[:H]) if film else None
     vel = [float(C["vel_cidade"]), float(C["vel_meio"])]; st = int(C["faixa"]); pe = int(C["pes"]); ys = list(range(yc, H, st)); CAM = w - 256; mid = CAM / 2; sp = vel + [vel[1] + (1 - vel[1]) * min(1, (v - yc) / (pe - 12 - yc)) for v in ys]
     put("T_OFF", b"".join(bytes(int(np.floor(mid + (c - mid) * s + .5)) for s in sp) for c in range(CAM + 1)))
-    import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd); au = sons.build(cfg["sons"], base, names); ne = len(sons.EFFECTS); put("T_SMPFX", au["fx"] if au else b"\xff" * ne); put("T_VOZ", au["voz"] if au else b"\xff" * (2 * len(names))); put("T_PCM", au["psgptr"] if au else bytes(52)); put("T_NAR", au["nar"] if au else b"\xff" * 9)
-    put("T_PAL", pal.tobytes()); pages = [k for k in range(256) if V.reshape(256, -1)[k].any()]; pages.sort(key=lambda k: (k not in (80, 81, 82, 83), k)); put("T_UP", bytes([len(pages)]) + bytes(pages)); assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
-    # the sound after the pictures: OPL4 memory, digitised PSG, music (35 blocks of 456 a bank)
-    nb = 2 + len(pages); ab = []; pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; q = dict(OPL=0, NAR=0)
+    import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd); au = sons.build(cfg["sons"], base, names, film=(vid, filme.START["noite1"] / filme.FPS, filme.SOUND, filme.BLANK / 2 / filme.FPS) if film else None); ne = len(sons.EFFECTS); put("T_SMPFX", au["fx"] if au else b"\xff" * ne); put("T_VOZ", au["voz"] if au else b"\xff" * (2 * len(names))); put("T_PCM", au["psgptr"] if au else bytes(52)); put("T_NAR", au["nar"] if au else b"\xff" * 9)
+    put("T_PAL", pal.tobytes()[:288])
+    # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
+    pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
+    if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
-        PB = sons.CHUNK * sons.PERBANK; ia, ib, ps = pad(au["big"]["data"]), pad(au["small"]["data"]), pad(au["psg"]); im = ia + ib; mu = [au["music"][i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(au["music"]), PB)]; ab = im + ps + mu; m0 = nb + len(im) + len(ps); total = au["ni"] + au["nl"]; at = lambda c: (m0 + c // sons.PERBANK, 0x8000 + c % sons.PERBANK * sons.CHUNK, sons.PERBANK - c % sons.PERBANK)
-        first = lambda c: c if c < total else au["ni"] + (c - au["ni"]) % au["nl"]; s0, l0 = at(first(sons.RING)), at(au["ni"]); q = dict(OPL=1, NAR=int(au["nar"][0] != 255), IMGBANK=nb, IMGBANKS=len(ia), IMGBANKB=nb + len(ia), IMGBANKSB=len(ib), SFNLO=au["big"]["lo"], SFNHI=au["big"]["hi"], SFNLOB=au["small"]["lo"], SFNHIB=au["small"]["hi"], NWAVE=au["n"], NWAVE128=au["n128"], PCMBANK=nb + len(im), MUSB=s0[0], MUSP=s0[1], MUSN=s0[2], MUSLEFT=total - first(sons.RING), LOOPB=l0[0], LOOPP=l0[1], LOOPN=l0[2], LOOPLEFT=au["nl"], NRING=sons.RING, RINGLO=sons.HEAD)
+        ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 128)
+        q.update(OPL=1, NAR=int(au["nar"][0] != 255), IMGBANK=add(ia), IMGBANKB=add(ib), OLEFT=n128(au["big"]["data"]), OLEFTB=n128(au["small"]["data"]), OLEFT128=min(n128(au["small"]["data"]), (0x1F000 - RB) // 128), SFNLO=au["big"]["lo"], SFNHI=au["big"]["hi"], SFNLOB=au["small"]["lo"], SFNHIB=au["small"]["hi"], NWAVE=au["n"], NWAVE128=au["n128"], PCMBANK=add(pad(au["psg"])), NRING=sons.RING, RINGLO=sons.HEAD)
+        for d, ni in ((au["music"], au["ni"]), (au["music2"] or bytes(sons.CHUNK), max(0, len(au["music2"]) // sons.CHUNK - 1))):   # a track: where it begins, and where it goes on
+            m0 = add([d[i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(d), PB)]); n = len(d) // sons.CHUNK; at = lambda c, left: bytes([m0 + c // sons.PERBANK]) + (0x8000 + c % sons.PERBANK * sons.CHUNK).to_bytes(2, "little") + bytes([sons.PERBANK - c % sons.PERBANK]) + left.to_bytes(2, "little"); mus += at(0, n) + at(ni, n - ni)
+        put("T_MUS", mus)
+    assert 2 + len(ab) <= 256, "som e roteiro passam do banco 255"
+    live = [k for k in range(256) if V.reshape(256, -1)[k].any()]; inb = lambda *b: [k for k in live if k >> 4 in b]; nine = lambda *n: [k for k in live if k >> 4 in (8, 9) and any((k >> 4, k % 16 // 4) == filme.PAGE[x] for x in n)]
+    SEGS = [inb(6) + nine("noite"), inb(0, 1, 2, 3, 4), inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5)]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; same = {}; seg = b""; ent = b""
+    for L_ in SEGS:
+        seg += bytes([len(L_)]) + (lab_ := len(ent)).to_bytes(2, "little") + b"\0"
+        for k in L_:
+            d = V.reshape(256, -1)[k].tobytes()
+            if d not in same: same[d] = add([d])
+            ent += same[d].to_bytes(2, "little") + bytes([k])
+    org = 0x8000 + len(b1) + len(seg); put("T_SEG", b"".join(seg[i:i + 1] + (org + int.from_bytes(seg[i + 1:i + 3], "little")).to_bytes(2, "little") + b"\0" for i in range(0, len(seg), 4)) + ent); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS)
+    if fl: put("T_DEMO", filme.demos(cfg["demo"], names, 0x8000 + len(b1), dict(ryu=0, ken=1)))
+    assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
     eq = dict(**q, **{f"{n}{i + 1}": v for i, t in enumerate(telas.BOX) for n, v in zip(("BX", "BY", "BW", "BH"), t)}, **{f"{n}{i + 1}": v for i, t in enumerate(telas.THUMB) for n, v in zip(("AX", "AY", "AW", "AH"), t)}, NANIMS=len(names), CAM_MAX=CAM, WORLD=w, FEET=pe, NBAND=len(sp), NSTRIP=len(ys), STRIP=st, YH=yh, YC=yc, YA=ya, MTOP=top, NFAR=len(fq), FARRATE=rate, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
     os.makedirs(HERE + "/out/inc", exist_ok=True)
     for port in ("98", "88"):
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
-        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(V.reshape(256, -1)[k].tobytes() for k in pages) + b"".join(ab); assert len(rom) <= 1 << 22, "a ROM passaria de 4 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
-    json.dump(dict(eq, names=names, sp=sp, ys=ys, sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); open(out + "/b1.bin", "wb").write(b1)
-    print(f"cenário {w}x{H}, {len(fq)} quadros; {len(ys)} faixas de chão; poses até o banco {shelf[0]}, linha {shelf[1] + shelf[3]}; tabelas {len(b1)} bytes; ROM de {size // 1024} KB")
+        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 23, "a ROM passaria de 8 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
+    json.dump(dict(eq, names=names, sp=sp, ys=ys, sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); open(out + "/b1.bin", "wb").write(b1); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
+    print(f"cenário {w}x{H}, {len(fq)} quadros; {len(ys)} faixas de chão; poses até o banco {shelf[0]}, linha {shelf[1] + shelf[3]}; tabelas {len(b1)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))
 
 
 if __name__ == "__main__":

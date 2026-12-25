@@ -3,6 +3,7 @@
 filled in where the roofs hide it), middle and floor."""
 import numpy as np
 from PIL import Image
+from memo import memo
 
 
 def load(path):
@@ -11,6 +12,7 @@ def load(path):
     return np.stack(F), max(1, round((g.info.get("duration") or 100) * 60 / 1000))
 
 
+@memo
 def roof_line(img, pts, snap):
     """The line given by points x,y, moved to the strongest edge within +-snap lines."""
     H, W = img.shape[:2]; x = np.arange(W); p = np.array(pts, float); y = np.interp(x, p[:, 0], p[:, 1]); l = img.astype(float); out = np.empty(W, int)
@@ -20,6 +22,7 @@ def roof_line(img, pts, snap):
     return np.array([int(np.median(out[max(0, i - 1):i + 2])) for i in x])
 
 
+@memo
 def split(F, roof, low):
     """far: F above the roof line, down to line `low`; hidden parts copied from the nearest open columns."""
     far = F[:, :low].copy(); W = F.shape[2]

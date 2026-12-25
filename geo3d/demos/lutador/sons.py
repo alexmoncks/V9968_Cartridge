@@ -44,6 +44,7 @@ def tables(org):
 import os
 import subprocess
 import numpy as np
+from memo import memo
 
 RATE = 22050                    # the music; 456 samples are exactly 64 steps of the OPL4's timer 2
 CHUNK, RING, PERBANK = 456, 70, 35
@@ -53,6 +54,7 @@ HEAD = 0x600                    # headers of the waves, then the ring, then the 
 PSGRATE = 7800
 
 
+@memo
 def read(path, rate, a=None, b=None):
     c = ["ffmpeg", "-v", "error"] + (["-ss", str(a)] if a is not None else []) + ["-i", path] + (["-t", str(b - a)] if a is not None else [])
     return np.frombuffer(subprocess.check_output(c + ["-ac", "1", "-ar", str(round(rate)), "-f", "f32le", "-"]), "<f4").copy()
@@ -76,7 +78,7 @@ def header(start, length, loop):
     e = (0x10000 - length) & 0xFFFF; return bytes([start >> 16 & 63, start >> 8 & 255, start & 255, loop >> 8, loop & 255, e >> 8, e & 255, 0, 0xF0, 0, 0xFF, 0])
 
 
-def build(cfg, base, names, log=print):
+def build(cfg, base, names, log=print, film=None):
     """cfg: the [sons] lines. -> dict: music (bytes), image (OPL4 RAM), tables, or None without files."""
     files = {k: os.path.join(base, cfg[k].split()[0]) for k in ("musica", "vozes", "efeitos", "narrador") if k in cfg}; ok = {k for k, f in files.items() if os.path.exists(f)}
     if not ok: return None
@@ -85,7 +87,10 @@ def build(cfg, base, names, log=print):
         lo, hi = int(a * RATE), int(b * RATE); intro = resample(x[:lo], ni * CHUNK); loop = resample(x[lo:hi], nl * CHUNK); f = int(.02 * RATE); w = np.linspace(0, 1, f); pre = x[lo - f:lo]
         loop[-f:] = loop[-f:] * (1 - w) + pre * w; m = np.concatenate([intro, loop]); music = s8(np.tanh(m / np.percentile(np.abs(m), 99.5) * .9) * .98)
     else: ni, nl = 0, RING * 2; music = np.zeros(nl * CHUNK, "u1")
-    first = np.concatenate([music, music[ni * CHUNK:], music[ni * CHUNK:]])[:RING * CHUNK].tobytes(); want = cfg.get("psg", "").split(); L = []; psg = {}
+    music2 = b""
+    if film:                                                       # the opening's: from a second of the video on, as fast as the V9968's blanks, then silence
+        f, t0, t1, speed = film; y = read(f, RATE, t0, t1); y[-(RATE // 4):] *= np.linspace(1, 0, RATE // 4); n = round(len(y) / speed / CHUNK); y = resample(y, n * CHUNK); music2 = s8(np.tanh(y / np.percentile(np.abs(y), 99.5) * .9) * .98).tobytes() + bytes(CHUNK)
+    want = cfg.get("psg", "").split(); L = []; psg = {}
     for k, v in cfg.items():
         m = v.split()
         if len(m) == 2 and m[0] in ok and "-" in m[1]: L.append((k, files[m[0]], *map(float, m[1].split("-"))))
@@ -93,15 +98,15 @@ def build(cfg, base, names, log=print):
         o = -1 if rate >= 11025 else -2; fn = int((rate / (22050 * 2. ** o) - 1) * 1024); rate = 22050 * 2. ** o * (1 + fn / 1024); heads = [header(0x200000 + HEAD, RING * CHUNK, 0)]; body = b""; pos = HEAD + RING * CHUNK; ends = []
         for k, f, a, b in L:
             q = s8(shape(read(f, rate, a, b), .97 if "." in k else .85, rate)).tobytes() + bytes(16); q += bytes(len(q) & 1); heads.append(header(0x200000 + pos, len(q), len(q) - 8)); body += q; pos += len(q); ends.append(pos)
-        assert len(heads) * 12 <= HEAD; return dict(data=b"".join(heads).ljust(HEAD, b"\0") + first + body, lo=(fn & 127) << 1 | 1, hi=(o & 15) << 4 | fn >> 7, ends=ends, rate=rate)
+        assert len(heads) * 12 <= HEAD; return dict(data=b"".join(heads).ljust(HEAD, b"\0") + body, size=pos, lo=(fn & 127) << 1 | 1, hi=(o & 15) << 4 | fn >> 7, ends=ends, rate=rate)
     big = picture(SRATE); small = big
-    if len(big["data"]) > 252 * 1024: small = picture((252 * 1024 - HEAD - RING * CHUNK - 40 * len(L)) / sum(b - a for *_, a, b in L)); assert len(small["data"]) <= 252 * 1024
-    assert len(big["data"]) <= 380 * 1024, "amostras demais"; idx = {l[0]: i + 1 for i, l in enumerate(L)}
+    if big["size"] > 252 * 1024: small = picture((252 * 1024 - HEAD - RING * CHUNK - 40 * len(L)) / sum(b - a for *_, a, b in L)); assert small["size"] <= 252 * 1024
+    assert big["size"] <= 380 * 1024, "amostras demais"; idx = {l[0]: i + 1 for i, l in enumerate(L)}
     for k, f, a, b in L:
         if k in want:                                              # 4 bits, the PSG's volumes are logarithmic
             y = shape(read(f, PSGRATE, a, b), 1, PSGRATE); y = np.tanh(y * 2.2) / np.tanh(2.2); lev = np.array([0] + [2 ** ((i - 15) / 2) for i in range(1, 16)]); z = np.clip((y + 1) / 2, 0, 1); n = np.abs(z[:, None] - lev[None]).argmin(1).astype("u1"); n = n[:len(n) & ~1]; psg[k] = (n[0::2] << 4 | n[1::2]).tobytes()
     fx = bytes(idx.get(n, 0xFF) for n in EFFECTS); voz = b"".join(bytes(idx.get(f"{w}.{n}", 0xFF) for n in names) for w in ("ryu", "ken")); ptr = b""; pb = b""
     for k in ["ryu.super", "ryu.derrota", "ken.super", "ken.derrota"] + ["n." + n for n in SAY]:
         d = psg.get(k, b""); ptr += len(pb).to_bytes(2, "little") + len(d).to_bytes(2, "little"); pb += d
-    log(f"som: música de {ni * CHUNK / RATE:.1f} + {nl * CHUNK / RATE:.1f} s em ciclo, {len(idx)} amostras; OPL4: {len(big["data"]) / 1024:.0f} KB a {big["rate"]:.0f} Hz ou {len(small["data"]) / 1024:.0f} KB a {small["rate"]:.0f} Hz; {len(pb) / 1024:.0f} KB de voz para o PSG")
-    assert len(pb) < 65536; return dict(music=music.tobytes(), ni=ni, nl=nl, big=big, small=small, fx=fx, voz=voz, nar=bytes(idx.get("n." + n, 0xFF) for n in SAY), psg=pb, psgptr=ptr, n=len(L), n128=sum(e <= 0x1F000 for e in small["ends"]))
+    log(f"som: música de {ni * CHUNK / RATE:.1f} + {nl * CHUNK / RATE:.1f} s em ciclo, {len(idx)} amostras; OPL4: {big["size"] / 1024:.0f} KB a {big["rate"]:.0f} Hz ou {small["size"] / 1024:.0f} KB a {small["rate"]:.0f} Hz; {len(pb) / 1024:.0f} KB de voz para o PSG")
+    assert len(pb) < 65536; return dict(music=music.tobytes(), music2=music2, ni=ni, nl=nl, big=big, small=small, fx=fx, voz=voz, nar=bytes(idx.get("n." + n, 0xFF) for n in SAY), psg=pb, psgptr=ptr, n=len(L), n128=sum(e <= 0x1F000 for e in small["ends"]))

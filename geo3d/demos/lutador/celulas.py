@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 """Poses of a sheet made of cells: a colour between the cells, another inside."""
 import numpy as np
+from memo import memo
 from PIL import Image
 from scipy import ndimage
 
 
+@memo
 def cells(path, outer, inner):
     """-> list of (rgb, mask, x, y, w, h, cell) in reading order; the pose cropped inside its cell."""
     a = np.array(Image.open(path).convert("RGB")).astype(int); eq = lambda c: (a == np.array(c)).all(-1); bg = eq(inner)

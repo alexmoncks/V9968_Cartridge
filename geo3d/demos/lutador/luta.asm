@@ -176,6 +176,48 @@ hudd:       equ 0xC04C          ; tables that still lack the bars' last change
 camn:       equ 0xC04D          ; the camera of the next picture
 places:     equ 0xC058          ; 2 x 2: camera and smoke drawn in each city place
 tpl:        equ 0xC050          ; 8: a sprite's attributes
+; the opening and the loading in parts (abertura.asm)
+demo:   equ 0xC180                      ; 0 no 1 a scene 2 a fight 3 the title comes, nothing goes dark
+bcount: equ 0xC181                      ; blanks
+blast:  equ 0xC182                      ; those the script has used
+obank:  equ 0xC183                      ; next record
+optr:   equ 0xC184                      ; 2
+satb:   equ 0xC186                      ; bank of the sprites being made
+osb:    equ 0xC187                      ; the picture being made: R#29,
+osr2:   equ 0xC188                      ; R#2,
+osr25:  equ 0xC189                      ; R#25,
+osr23:  equ 0xC18A                      ; and from here as in the record: R#23, R#26, R#27, line, R#26, R#27
+opal:   equ 0xC190                      ; palette that waits for the blank: bank or 0,
+opalp:  equ 0xC191                      ; 2: address,
+opal1:  equ 0xC193                      ; first colour,
+opaln:  equ 0xC194                      ; how many
+ddur:   equ 0xC195                      ; 2: blanks left of the fight
+dptr:   equ 0xC197                      ; 2: next keys
+dtime:  equ 0xC199
+dpad:   equ 0xC19A                      ; 4: keys held: directions, blows; twice
+didle:  equ 0xC19E                      ; 2: pictures of the title without a key
+mute:   equ 0xC1A0
+lidx:   equ 0xC1A1                      ; 8: pages begun, each part
+lpos:   equ 0xC1A9                      ; 2: place in the page being loaded, 0 = none is
+lbank:  equ 0xC1AB                      ; 3: its bank, its place in VRAM
+lwait:  equ 0xC1AE                      ; 1: 2 KB at a time
+lheld:  equ 0xC1C6                      ; 1: NEED had to load something
+ldone:  equ 0xC1C8                      ; 1: everything is in its place
+lopen:  equ 0xC1C9                      ; and the one the open page belongs to
+lseg:   equ 0xC1C7                      ; the part being loaded
+oleft:  equ 0xC1AF                      ; 2: OPL4 samples: pieces of 128 bytes left,
+obk:    equ 0xC1B1                      ; bank,
+oadr:   equ 0xC1B2                      ; 2: address there
+owav:   equ 0xC1B4                      ; 3: address in the sample memory, high byte first
+mcur:   equ 0xC1B7                      ; the track that plays + 1
+mloop:  equ 0xC1B8                      ; 6: where it goes on when it ends (as mbank ... mleft)
+datt:   equ 0xC1BE                      ; a piece being placed: set, mirror, veil,
+dpx:    equ 0xC1BF                      ; 2: x,
+dpy:    equ 0xC1C1                      ; 2: y,
+dmw:    equ 0xC1C3                      ; width - 16
+dcnt:   equ 0xC1C4
+mon:    equ 0xC1C5                      ; 1: the ring is playing
+orec:   equ 0xCE00                      ; 256
 NHUD:       equ 17              ; (z80asm reads a name defined later as 0 here)
 HUDB:       equ NHUD * 8
 
@@ -183,7 +225,7 @@ HUDB:       equ NHUD * 8
         db "AB"
         dw init, 0, 0, 0
         ds 6, 0
-        db "ROM_AS16"
+        db "ASCII16X"                  ; ASCII16-X: more than 256 banks; bits 8 to 11 of the bank go in the address
         include "../../tools/mapper_tag_ascii16.asm"
 init:   di
         ld sp, 0xF000
@@ -218,11 +260,12 @@ init:   di
         ld a, 1
         ld (0x7000), a
         call vdp_init
+        ld a, 2
+        ld (satb), a
         if OPL
         call opl_init
         endif
         ld a, 1
-        ld (modereq), a
         ld (who2), a
         ld a, FARRATE
         ld (fart), a
@@ -265,12 +308,16 @@ sc_u:   ld (hl), c
         in a, (0x99)
         endif
         ld a, MASKL
-        ld (sched + 2), a
-        xor a
         ld (sched + 3), a
+        xor a
+        ld (sched + 2), a
         ld (sched + 4), a
-        ld a, 0xFF
         ld (sched + 5), a
+        ld (sched + 126), a
+        ld a, 3
+        ld (sched + 125), a
+        ld a, 0xFF
+        ld (sched + 6), a
         ld a, 0x3F
         ld (sched), a
         ld a, 0x25
@@ -288,22 +335,37 @@ sc_u:   ld (hl), c
         ld a, 0x1E                      ; line interrupts
         ld b, 0
         call wreg
-        ld a, 0x60                      ; display, blank interrupts
+        ld a, 0x20                      ; dark, blank interrupts
         ld b, 1
         call wreg
         ld a, 2
         ld b, 15
         call wreg
         ei
+        if ABERT                        ; the first page has the first scene's sprites
+ini_1:   xor a
+        call lchunk
+        ld hl, (lpos)
+        ld a, h
+        or l
+        jr nz, ini_1
+        call abre
+        else
+        ld a, 1
+        ld (modereq), a
+        endif
 
 main:   ld a, (ready)                   ; the last picture is on show?
         or a
         jr z, mn_go
         if OPL
-        call feed                       ; time to spare: music
+        call feed                       ; time to spare: music, and what is not loaded yet
         endif
+        call bgload
         jr main
-mn_go:
+mn_go:  ld a, (opal)
+        or a
+        call nz, paleta
         ld a, (modereq)
         or a
         call nz, change
@@ -362,9 +424,26 @@ mn_k:   call keys
         ld a, (mode)
         cp 3
         jr z, mn_f
+        if ABERT
+        cp 4
+        jr nz, mn_e
+        call cena
+        jr mn_4
+mn_e:
+        endif
         call menu
         jr mn_4
-mn_f:   ld a, (syshit)
+mn_f:
+        if ABERT
+        ld a, (demo)
+        cp 2
+        jr nz, mn_d
+        call dkeys
+        call logic
+        jr mn_4
+mn_d:
+        endif
+        ld a, (syshit)
         bit 0, a
         jr z, mn_1
         ld a, (paused)
@@ -504,7 +583,9 @@ tick:   ld a, 4
         ld (tseen), a
         ret
 tk_t:   db 0, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 10, 11, 12
-is_b:   ld a, (opl)
+is_b:   ld hl, bcount
+        inc (hl)
+        ld a, (opl)
         or a
         jr z, is_c
         ld (tarm), a
@@ -551,6 +632,16 @@ is_s:   ld a, (shown)
         out (VDP_CTRL), a
         ld a, 0x80 + 29
         out (VDP_CTRL), a
+        dec l
+        ld a, (hl)
+        out (VDP_CTRL), a
+        ld a, 0x80 + 23
+        out (VDP_CTRL), a
+        dec l
+        ld a, (hl)
+        out (VDP_CTRL), a
+        ld a, 0x80 + 25
+        out (VDP_CTRL), a
         pop hl
         ld a, (hl)
         out (VDP_CTRL), a
@@ -562,10 +653,11 @@ is_s:   ld a, (shown)
         ld a, 0x80 + 26
         out (VDP_CTRL), a
         inc hl
-        xor a
+        ld a, (hl)
         out (VDP_CTRL), a
         ld a, 0x80 + 27
         out (VDP_CTRL), a
+        inc hl
         ld a, (hl)
         out (VDP_CTRL), a
         ld a, 0x80 + 19
@@ -743,11 +835,46 @@ scrolls:
         or 127
         ld e, a
         ld a, (mode)
+        if ABERT
+        cp 4
+        jr nz, sc_c
+        ld a, (osb)
+        ld (de), a
+        dec e
+        ld a, (osr23)
+        ld (de), a
+        dec e
+        ld a, (osr25)
+        ld (de), a
+        pop de
+        ld a, (osr2)
+        ld (de), a
+        inc de
+        ld hl, osr23 + 1
+        ldi
+        ldi
+        ld a, MASKL
+        ld (de), a
+        inc de
+        ld hl, osr23 + 1
+        ld bc, 5
+        ldir
+        ld a, 0xFF
+        ld (de), a
+        ret
+sc_c:
+        endif
         cp 3
         ld a, 0x21                      ; the bank on show: 1, or the menus' 5
         jr z, sc_b
         ld a, 0x25
 sc_b:   ld (de), a
+        dec e
+        xor a                           ; R#23, R#25
+        ld (de), a
+        dec e
+        ld a, 3
+        ld (de), a
         pop de
         ld a, (mode)
         cp 3
@@ -793,7 +920,10 @@ sc_f:   ld a, (superf)
         ld (de), a
         ret
 ; a first line that changes nothing: there the OPL4's timer is masked
-sc_m:   ld a, MASKL
+sc_m:   xor a                           ; R#27
+        ld (de), a
+        inc de
+        ld a, MASKL
         ld (de), a
         inc de
         ld a, c
@@ -851,6 +981,8 @@ sc_1:   ld a, (hl)                      ; offset o: R#26 = (o + 7) / 8, R#27 = -
 ; ---------------------------------------------------------------- sprites
 sprites:
         ld a, (mode)
+        cp 4
+        ret z
         cp 3
         jp nz, msprites
         call bars
@@ -1562,7 +1694,7 @@ hi_t:   db 1, 16, 16, 0, 0
 
 ; the attributes to the hidden table
 attributes:
-        ld a, 2
+        ld a, (satb)
         ld b, 28
         call wregi
         ld a, 8
@@ -1610,6 +1742,11 @@ at_2:   or a
 ; A = effect (1 ...), on the next of the three channels
 sfx:    or a
         ret z
+        push hl
+        ld hl, mute
+        bit 0, (hl)
+        pop hl
+        ret nz
         push hl
         push de
         push bc
@@ -1664,6 +1801,9 @@ sf_1:   ld (chn), a
 voice:
         if OPL
         ld e, a
+        ld a, (demo)
+        or a
+        ret nz
         ld d, 0
         ld a, (opl)
         or a
@@ -1804,13 +1944,20 @@ or_3:   push bc
 feed:   ld a, (mrem)
         or a
         jr nz, fe_2
+        ld a, (mon)
+        or a
+        ret z
+        xor a
         ld hl, mticks
         or (hl)
         ret z
         dec (hl)
         ld a, 8
         ld (mrem), a
-        ld c, 2                         ; the address goes on by itself
+        call fopen
+        jr fe_3
+; the next block of the ring: its address
+fopen:  ld c, 2
         ld a, 0x11
         call wave
         inc c
@@ -1833,7 +1980,9 @@ feed:   ld a, (mrem)
         ld hl, RINGLO
 fe_1:   ld (mslot), a
         ld (maddr), hl
-        jr fe_3
+        ld a, 6
+        out (0x7E), a
+        ret
 fe_2:   ld c, 2                         ; the CPU at the sample memory
         ld a, 0x11
         call wave
@@ -1853,7 +2002,7 @@ fe_3:   ld a, 6
         ld hl, mrem
         dec (hl)
         ret nz
-        ld hl, mcnt                     ; the block is over
+fclose: ld hl, mcnt
         dec (hl)
         jr nz, or_5
         ld (hl), 35
@@ -1867,14 +2016,10 @@ or_5:   ld hl, (mleft)
         ld a, h
         or l
         ret nz
-        ld hl, LOOPLEFT
-        ld (mleft), hl
-        ld hl, LOOPP
-        ld (mptr), hl
-        ld a, LOOPB
-        ld (mbank), a
-        ld a, LOOPN
-        ld (mcnt), a
+        ld hl, mloop
+        ld de, mbank
+        ld bc, 6
+        ldir
         ret
 
 opl_init:
@@ -1908,12 +2053,16 @@ opl_init:
         ret nz                          ; no sample memory
         ld hl, SFNHIB * 256 + SFNLOB
         ld (sfnlo), hl
-        ld bc, IMGBANKSB * 256 + IMGBANKB
+        ld a, IMGBANKB
+        ld (obk), a
+        ld hl, OLEFTB
+        ld (oleft), hl
         ld e, 0x03
         call oi_r2
         cp 0x55
         ld a, NWAVE128 + 1              ; 128 KB: only the first samples
-        jr nz, oi_1
+        ld hl, OLEFT128
+        jr nz, oi_0
         ld e, 0x05
         call oi_r2
         cp 0x33
@@ -1921,53 +2070,23 @@ opl_init:
         jr nz, oi_1
         ld hl, SFNHI * 256 + SFNLO      ; room for the better ones
         ld (sfnlo), hl
-        ld bc, IMGBANKS * 256 + IMGBANK
+        ld a, IMGBANK
+        ld (obk), a
+        ld a, NWAVE + 1
+        ld hl, OLEFT
+oi_0:   ld (oleft), hl
 oi_1:   ld (wtop), a
-        ; the picture of the memory, from 200000h: headers, ring, samples
-        push bc
-        ld c, 3
-        ld a, 0x20
-        call wave
-        inc c
-        xor a
-        call wave
-        inc c
-        call wave
-        ld a, 6
-        out (0x7E), a
-        pop bc
-        ld a, c
-oi_2:   ld (0x7000), a
-        push af
-        push bc
+        ; the memory, from 200000h: headers, ring, samples; loaded by OLOAD, the ring by MSTART
         ld hl, 0x8000
-        ld bc, 0x007F
-        ld d, 64
-oi_3:   otir
-        dec d
-        jr nz, oi_3
-        pop bc
-        pop af
-        inc a
-        djnz oi_2
-        ld a, 1
-        ld (0x7000), a
+        ld (oadr), hl
+        ld a, 0x20
+        ld (owav), a
         ld c, 2
         ld a, 0x10
         call wave
         ld c, 0xF9                      ; the waves at full level
         xor a
         call wave
-        ld hl, MUSP
-        ld (mptr), hl
-        ld a, MUSB
-        ld (mbank), a
-        ld a, MUSN
-        ld (mcnt), a
-        ld hl, MUSLEFT
-        ld (mleft), hl
-        ld hl, RINGLO
-        ld (maddr), hl
         ; voice 0: the ring, 22050 Hz
         ld c, 0x20
         ld a, 1
@@ -1996,9 +2115,6 @@ oi_4:   djnz oi_4
         out (0xC4), a
         ld a, 0x62                      ; timer 2 on, both masked (see tick)
         out (0xC5), a
-        ld c, 0x68
-        ld a, 0x80
-        call wave
         ld a, 1
         ld (opl), a
         ret
@@ -2199,12 +2315,15 @@ chbit:  ld a, b
 ; to the mode (modereq) - 1, in the dark
 change: dec a
         ld (mode), a
-        ld a, 0x20                      ; no picture, blank interrupts
+        ld a, (demo)                    ; the opening ends in the title's own picture
+        cp 3
+        jr z, cg_0
+        ld a, 0x20
         ld b, 1
         call wregi
         ld a, 3
         ld (blank), a
-        xor a
+cg_0:   xor a
         ld (modereq), a
         ld (paused), a
         ld (conf1), a
@@ -2218,7 +2337,20 @@ change: dec a
         dec a
         ld (prevd1), a                  ; what is held now does not count
         ld (prevd2), a
-        ld a, (mode)                    ; 160 colours: the menu's, or the stage's
+        ld a, (mode)
+        cp 4
+        ret z                           ; the scenes bring their own colours
+        call parts
+        ld a, 2
+        ld (satb), a
+        xor a                           ; the 96 colours of bars, lights, clothes
+        call pal_at
+        ld hl, T_PAL
+        ld bc, VDP_PAL
+        otir
+        ld b, 32
+        otir
+        ld a, (mode)
         cp 3
         jr nz, cg_1
         ld hl, stage
@@ -2249,6 +2381,37 @@ cg_3:   ld a, 96
         ld (aion), a
         ld hl, 0x0100
         ld (who1), hl
+        ret
+; what the new mode needs from the ROM, and its music
+parts:  ld a, (mode)
+        ld c, 4
+        cp 3
+        jr z, ps_1
+        push af
+        ld a, c
+        call need
+        pop af
+        or a
+        jr z, ps_0
+ps_1:   ld a, 1
+        call need
+        ld a, (demo)
+        cp 2
+        ret z
+        if OPL
+        call needopl
+        ld a, (mcur)
+        cp 1
+        ret z
+        xor a
+        call mstart
+        call mgo
+        endif
+        ret
+ps_0:   ld (demo), a
+        ld h, a
+        ld l, a
+        ld (didle), hl
         ret
 cg_4:   dec a
         ret nz
@@ -2360,9 +2523,13 @@ menu:   ld hl, mtimer
         ld a, (pads + 2)                ; title
         ld hl, pads + 6
         or (hl)
+        if ABERT
+        jp z, idle
+        else
         ret z
+        endif
         ld a, 2
-        jr go
+        jp go
 me_1:   dec a
         jr z, me_f
         ld a, (newd1)                   ; stage
@@ -2643,7 +2810,7 @@ bar:    ld hl, (satp)
         inc hl
         ld (satp), hl
         ret
-wd_ap:  dw 64, 176
+wd_ap:  dw 64, TITY
         db 8, 16, 16, 0, 0, G_APERTE, P_APERTE
 wd_n1:  dw 36, 50
         db 2, 16, 16, 0, 0, G_RYU, P_RYU
@@ -4262,59 +4429,14 @@ vi_2:   ld a, 15                        ; 4 MB?
         otir
         otir
         otir
-        ; the VRAM pages of the ROM: bank 2 on
-        ld hl, T_UP
-        ld b, (hl)
-        ld c, 2
-vi_3:   inc hl
-        push hl
-        push bc
-        ld a, (hl)
-        push af
-        rrca
-        rrca
-        rrca
-        rrca
-        and 15
-        ld b, 28
+        if ABERT                        ; the opening's two black pages, by the VDP
+        ld a, 0x88
+        ld b, 30
         call wreg
-        pop af
-        and 15
-        ld b, 14
-        call wreg
-        xor a
-        out (VDP_CTRL), a
-        ld a, 0x40
-        out (VDP_CTRL), a
-        ld a, c
-        ld (0x7000), a
-        ld hl, 0x8000
-        ld c, VDP_DATA
-        ld a, 64
-        ld b, 0
-vi_4:   otir
-        dec a
-        jr nz, vi_4
-        ld a, 1
-        ld (0x7000), a
-        pop bc
-        pop hl
-        inc c
-        ld a, c
-        cp 2 + 4                        ; the title is there: show it
-        jr nz, vi_5
-        push bc
-        ld a, 0x1F
-        ld b, 2
-        call wreg
-        ld a, 0x25
-        ld b, 29
-        call wreg
-        ld a, 0x40
-        ld b, 1
-        call wreg
-        pop bc
-vi_5:   djnz vi_3
+        ld hl, vi_b
+        call vi_c
+        call vi_c
+        endif
         xor a
         ld b, 28
         call wreg
@@ -4324,6 +4446,25 @@ vi_5:   djnz vi_3
         xor a
         ld b, 15
         jp wreg
+        if ABERT
+vi_c:   ld a, 2
+        ld b, 15
+        call wreg
+vi_d:   in a, (VDP_CTRL)
+        rrca
+        jr c, vi_d
+        xor a
+        ld b, 15
+        call wreg
+        ld a, 36
+        ld b, 17
+        call wreg
+        ld bc, 11 * 256 + VDP_IND
+        otir
+        ret
+vi_b:   db 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0xC0
+        db 0, 0, 0, 3, 0, 1, 0, 1, 0, 0, 0xC0
+        endif
 at_bank:
         ld b, 28
         call wreg
@@ -4359,5 +4500,6 @@ msg_vdp:
         db "LUTA: V9968 not found.", 0
 msg_vram:
         db "LUTA: it needs a V9968 with 4 MB.", 0
+        include "abertura.asm"
 bank0_end:
         ds 0x8000 - bank0_end, 0xFF
