@@ -158,7 +158,7 @@ maddr:      equ 0xC073          ; 2
 vslot:      equ 0xC075          ; last OPL4 voice used, 1-7
 vkon:       equ 0xC076          ; voices to start at the next picture, a bit each
 wtop:       equ 0xC077          ; samples from this one on do not fit
-mrem:       equ 0xC079          ; eighths left of the block being written
+mrem:       equ 0xC079          ; quarters left of the block being written
 tarm:       equ 0xC07A          ; 1: the OPL4's timer may interrupt (from the blank to MASKL)
 MASKL:      equ 70
 tseen:      equ 0xC07B          ; blanks since its last interrupt
@@ -166,6 +166,7 @@ wins1:      equ 0xC07C          ; rounds won, 0-2
 wins2:      equ 0xC07D
 round:      equ 0xC07E          ; 1-3
 champt:     equ 0xC07F          ; blanks left of the winner's picture
+SPEED1: equ 1600                       ; (1494 turns at 3.58 MHz, 2260 at 5.37)
 PCMW:       equ 22
 PCMI:       equ 19              ; the time an interrupt takes, in the same turns
 pcmreq:     equ 0xC078          ; digitised voice for the PSG: 1-4
@@ -197,8 +198,16 @@ dtime:  equ 0xC199
 dpad:   equ 0xC19A                      ; 4: keys held: directions, blows; twice
 didle:  equ 0xC19E                      ; 2: pictures of the title without a key
 mute:   equ 0xC1A0
-lpos:   equ 0xC1A9                      ; 2: place in the page being loaded, 0 = none is
-lbank:  equ 0xC1AB                      ; 3: its bank, its place in VRAM
+lpos:   equ 0xC1A9                      ; 2: place in the page being loaded
+lbank:  equ 0xCF50                      ; 5: its bank (bit 7: 20 lines, bit 6: packed), its page of VRAM, address
+lbusy:  equ 0xCF55                      ; 1: a page is open
+zsrc:   equ 0xCF56                      ; 2: unpacking: from here,
+zdst:   equ 0xCF58                      ; 2: to here
+spl:    equ 0xCF5A                      ; a Z80 faster than 3.58 MHz: turns of the wait before a split, 0 = none
+pcmw:   equ 0xCF5B                      ; and the digitised voice's waits: the first,
+pcmwi:  equ 0xCF5C                      ; the same after an interrupt,
+pcmn:   equ 0xCF5D                      ; the second
+ZBUF:   equ 0xE000                      ; 4 KB
 lwait:  equ 0xC1AE                      ; 1: 2 KB at a time
 lheld:  equ 0xC1C6                      ; 1: NEED had to load something
 ldone:  equ 0xC1C8                      ; 1: everything is in its place
@@ -244,7 +253,7 @@ HUDB:       equ NHUD * 8
         db "ASCII16X"                  ; ASCII16-X: more than 256 banks; bits 8 to 11 of the bank go in the address
         include "../../tools/mapper_tag_ascii16.asm"
 init:   di
-        ld sp, 0xF000
+        ld sp, 0xF1C0                   ; (over the unpacking buffer, under what a disk uses)
         ld hl, 0xC000
         ld de, 0xC001
         ld bc, 0x1FFF
@@ -363,12 +372,12 @@ sc_u:   ld (hl), c
         ld b, 15
         call wreg
         ei
+        call speed
         if ABERT                        ; the first page has the first scene's sprites
 ini_1:   xor a
         call lchunk
-        ld hl, (lpos)
-        ld a, h
-        or l
+        ld a, (lbusy)
+        or a
         jr nz, ini_1
         call abre
         else
@@ -384,9 +393,28 @@ main:   ld a, (ready)                   ; the last picture is on show?
         endif
         call bgload
         jr main
+; the menus, while something is missing: every other blank, and the rest of the time for loading
+mn_w:   ld a, (ldone)
+        ld hl, modereq
+        or (hl)
+        jr nz, mn_g
+        ld a, (mode)
+        dec a
+        cp 2
+        jr nc, mn_g
+        ld a, (bcount)
+        rrca
+        jr nc, mn_g
+        if OPL
+        call feed
+        endif
+        call bgload
+        jr main
 mn_go:  ld a, (opal)
         or a
         call nz, paleta
+        jr mn_w
+mn_g:
         ld a, (wclo)
         or a
         jr z, mn_h
@@ -521,6 +549,61 @@ wregi:  set 7, b
         ret
 
 ; ---------------------------------------------------------------- interrupts
+; how fast the Z80 is: turns of a loop from one blank to the next, 1494 or so at 3.58 MHz. The
+; split must come at the same instant after the interrupt, however fast the way to it is
+speed:  ld hl, bcount
+        ld a, (hl)
+sp_a:   cp (hl)
+        jr z, sp_a
+        ld b, (hl)
+        ld hl, 0
+sp_b:   inc hl
+        ld a, (bcount)
+        cp b
+        jr z, sp_b
+        ld (0xCF5E), hl                 ; (for the tests)
+        ld de, SPEED1
+        or a
+        sbc hl, de
+        jr c, sp_c
+        ld a, h
+        or a
+        jr z, sp_c                      ; less than 18% more: as it is
+        add hl, hl                      ; H = the excess / 128, which is 5 at 5.37 MHz
+        ld a, h
+        inc a
+        ld (spl), a
+        ld c, a
+        add a, a                        ; the voice: 471 / 2 cycles more at 5.37 MHz, 13 turns
+        inc a
+        ld b, a
+        add a, 17
+        ld (pcmn), a
+        ld a, b
+        add a, PCMW
+        ld (pcmw), a
+        sub PCMI + 3                    ; an interrupt takes the split's wait too
+        sub c
+        ld (pcmwi), a
+        ld hl, isrt
+        di
+        ld (0xC9CA), hl
+        ei
+        ret
+sp_c:   xor a
+        ld (spl), a
+        ld a, PCMW
+        ld (pcmw), a
+        ld a, PCMW - PCMI
+        ld (pcmwi), a
+        ld a, 17
+        ld (pcmn), a
+        ret
+isrt:   push af
+        ld a, (spl)
+sp_d:   dec a
+        jr nz, sp_d
+        pop af
 isr:    push af
         push hl
         ld a, 1
@@ -2027,14 +2110,14 @@ or_2:   inc c
         ld a, (mticks)                  ; the ring holds 69 blocks ahead: when
         cp 40                           ; half of them are gone, no more waiting
         ret c
-        ld b, 8
+        ld b, 4
 or_3:   push bc
         call feed
         pop bc
         djnz or_3
         ret
 
-; 57 bytes of music to the ring, an eighth of a block, if one is due
+; 114 bytes of music to the ring, a quarter of a block, if one is due
 feed:   ld a, (mrem)
         or a
         jr nz, fe_2
@@ -2046,7 +2129,7 @@ feed:   ld a, (mrem)
         or (hl)
         ret z
         dec (hl)
-        ld a, 8
+        ld a, 4
         ld (mrem), a
         call fopen
         jr fe_3
@@ -2085,8 +2168,8 @@ fe_3:   ld a, 6
         ld a, (mbank)
         ld (0x7000), a
         ld hl, (mptr)
-        ld bc, 57 * 256 + 0x7F
-        otir
+        ld c, 0x7F
+        call o114
         ld (mptr), hl
         ld a, 1
         ld (0x7000), a
@@ -2296,17 +2379,17 @@ pc_n1:  ld a, (de)
         out (0xA1), a
         ld a, (isrf)                    ; an interrupt took its time: wait less
         or a
-        ld a, PCMW                      ; 459 cycles a sample: 7800 Hz
+        ld a, (pcmw)                    ; 471 cycles a sample at 3.58 MHz: 7600 Hz
         jr z, pc_n2
         xor a
         ld (isrf), a
-        ld a, PCMW - PCMI
+        ld a, (pcmwi)
 pc_n2:  dec a
         jr nz, pc_n2
         ld a, h
         and 15
         out (0xA1), a
-        ld a, 17
+        ld a, (pcmn)
 pc_n3:  dec a
         jr nz, pc_n3
         inc de
@@ -2410,7 +2493,13 @@ chbit:  ld a, b
 
 ; ---------------------------------------------------------------- the menus
 ; to the mode (modereq) - 1, in the dark
-change: dec a
+change: cp 4                            ; a fight: what it needs loads before the screen goes dark
+        jr nz, cg_9
+        ld a, (demo)
+        cp 2
+        call nz, ps_1
+        ld a, 4
+cg_9:   dec a
         ld (mode), a
         ld a, (demo)                    ; the opening ends in the title's own picture
         cp 3
@@ -2488,11 +2577,8 @@ cg_3:   ld a, 96
         ld hl, 0x0100
         ld (who1), hl
         ret
-resto:  or a
-        ld b, 8
-        jr z, rs_1
-        ld b, 9
-rs_1:   add a, b
+resto:  call restn
+        ld a, c
         jp need
 ; what the new mode needs from the ROM, and its music
 parts:  ld a, (mode)

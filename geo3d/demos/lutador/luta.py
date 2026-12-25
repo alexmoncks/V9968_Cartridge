@@ -5,7 +5,7 @@ The .cfg names the sheets (which stay on your machine) and the poses; see README
 import json, os, pickle, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-import arenas, cenario, conv, filme, telas
+import arenas, cenario, conv, filme, lz, telas
 from celulas import cells
 WHO = ("ryu", "ken", "charlie", "chunli"); NAME = dict(ryu="RYU", ken="KEN", charlie="CHARLIE", chunli="CHUN-LI"); SHEET2 = {2: "charlie", 3: "chunli"}      # fighters; poses 2000 on and 3000 on of [fx] are of these sheets
 HERE = os.path.dirname(os.path.abspath(__file__)); W, H = 256, 212; SX, SY = 256 / 384, 212 / 224
@@ -194,13 +194,27 @@ def main():
     assert 2 + len(ab) <= 256, "som e roteiro passam do banco 255"
     live = [k for k in range(256) if V.reshape(256, -1)[k].any()]; inb = lambda *b: [k for k in live if k >> 4 in b]; nine = lambda *n: [k for k in live if k >> 4 in (8, 9) and any((k >> 4, k % 16 // 4) == filme.PAGE[x] for x in n)]
     line = lambda k: (k >> 4) * 2048 + (k & 15) * 128; pose = inb(*POSES); order = lambda n: POSES.index(n // 2048) * 2048 + n % 2048; lim = [order(v) for v in walls] + [1 << 20]; zone = lambda i: [k for k in pose if lim[i] <= order(line(k)) < lim[i + 1]]; one = inb(1)
-    SEGS = [inb(6) + nine("noite"), inb(2) + zone(0) + [k for k in one if k & 8], [], zone(1), [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), zone(2), inb(0) + [k for k in one if not k & 8]] + [zone(3 + i) if i < len(who4) - 1 else [] for i in range(3)]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; same = {}; ent = b""; heads = []
-    def page(d):
-        if d not in same: same[d] = add([d]) | (0 if any(d[5120:]) else 0x8000)
-        return same[d]
-    for L_ in SEGS: heads.append((len(L_), len(ent))); ent += b"".join(page(V.reshape(256, -1)[k].tobytes()).to_bytes(2, "little") + bytes([k]) for k in L_)
+    SEGS = [inb(6) + nine("noite"), inb(2) + zone(0) + [k for k in one if k & 8], [], zone(1), [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), zone(2), inb(0) + [k for k in one if not k & 8]] + [zone(3 + i) if i < len(who4) - 1 else [] for i in range(3)]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; ent = b""
+    # a page: as it is, in a bank of its own, or packed (lz.py), several to a bank. Unpacking takes three times as long, so
+    # what the opening needs on time stays as it is: parts 0 to 7 and the first pictures of its two stages
+    CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 8) for i, L_ in enumerate(SEGS) for k in L_]
+    for a in AR: want += [(d, k, a["name"] in dm2 and k < 8) for k, d in a["pages"]]
+    raw = {d for d, _, r_ in want if d and r_}; soft = list(dict.fromkeys(d for d, _, _ in want if d and d not in raw)); pk = lz.pack(soft) or [b""] * len(soft); small = {d: p for d, p in zip(soft, pk) if p and len(p) < 0x3000}; room = []; same = {}; short = lambda d: 0 if any(d[5120:]) else 0x8000
+    for d in sorted(small, key=lambda d: -len(small[d])):          # the fullest bank with room for it
+        p = small[d]; b = min((b for b in room if len(b[1]) + len(p) <= 0x4000), key=lambda b: 0x4000 - len(b[1]), default=None)
+        if b is None: b = [None, bytearray()]; room.append(b)
+        same[d] = (b, len(b[1])); b[1].extend(p)
+    for b in room: b[0] = add([bytes(b[1]).ljust(0x4000, b"\0")])
+    def entry(d, k):
+        if d is None: return CP.to_bytes(2, "little") + bytes([k, 0, 0])
+        if d in small: b, at_ = same[d]; w_ = b[0] | 0x4000 | short(d)
+        else: at_ = 0; w_ = same.setdefault(d, None) or add([d]) | short(d); same[d] = w_
+        return w_.to_bytes(2, "little") + bytes([k]) + (0x8000 + at_).to_bytes(2, "little")
+    heads = []
+    for L_ in SEGS: heads.append((len(L_), len(ent))); ent += b"".join(entry(V.reshape(256, -1)[k].tobytes(), k) for k in L_)
     sheads = [(0, 0)]
-    for a in AR: sheads.append((len(a["pages"]), len(ent))); ent += b"".join((0xFFFF if d is None else page(d)).to_bytes(2, "little") + bytes([k]) for k, d in a["pages"])      # (0xFFFF: the same as in the first picture)
+    for a in AR: sheads.append((len(a["pages"]), len(ent))); ent += b"".join(entry(d, k) for k, d in a["pages"])
+    print(f"compactadas: {len(small)} páginas, {len(small) * 16} KB em {len(room) * 16} KB; inteiras: {len(same) - len(small)}")
     put("T_LOAD", ent); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
     if fl: put("T_DEMO", filme.demos(cfg["demo"], names, 0x8000 + len(b1), {w: i for i, w in enumerate(who4)}, {n: i for i, n in enumerate(["patio"] + [a["name"] for a in AR])}))
     assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"

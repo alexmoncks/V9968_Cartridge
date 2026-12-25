@@ -10,7 +10,8 @@ port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", ""])[2] or 60); HERE = o
 o = pickle.load(open(HERE + "/out/abertura.pkl", "rb"))[1]; F = pickle.load(open(D + "/filme.pkl", "rb")); E = json.load(open(D + "/luta.json")); rom = open(f"{D}/LUTA_{port}.ROM", "rb").read()
 v = "VDP" if port == "98" else "V9968"
 for f in os.listdir(T): f[:2] in ("e_", "f_", "d_") and os.remove(f"{T}/{f}")
-open(T + "/t.tcl", "w").write(f"""set throttle off
+open(T + "/t.tcl", "w").write(f"""{"set z80_freq_locked false; set z80_freq " + os.environ["TURBO"] if os.environ.get("TURBO") else ""}
+set throttle off
 set maxframeskip 0
 set n 0; set m4 0; set m -1; set z {{}}
 proc olha {{}} {{ set k [debug read memory 0xC163]; set d [debug read memory 0xC180]; if {{"$k $d" ne $::m}} {{ set ::m "$k $d"; puts stderr "modo $k demo $d em [format %.2f [machine_info time]] s, atrasos [expr {{[debug read memory 0xC003]+256*[debug read memory 0xC004]}}], partes [debug read memory 0xCF40] [debug read memory 0xCF41] [debug read memory 0xCF42] [debug read memory 0xCF43] [debug read memory 0xCF44] [debug read memory 0xCF45] [debug read memory 0xCF46] [debug read memory 0xCF47] [debug read memory 0xCF48] [debug read memory 0xCF49] opl [expr {{[debug read memory 0xC1AF]+256*[debug read memory 0xC1B0]}}] musica [debug read memory 0xC1B7]"; if {{$k == 0 && $::m4}} {{ after time 1 exit }}; if {{$k == 4}} {{ set ::m4 1 }} }}; after time 0.01 olha }}

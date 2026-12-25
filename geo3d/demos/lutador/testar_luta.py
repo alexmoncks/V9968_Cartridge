@@ -17,7 +17,8 @@ for i in range(N):
     if os.environ.get("PARTIDA") and i % 2: ev.append(f"after time {t + .3:.2f} {{if {{![debug read memory 0xC022]}} {{set a {rnd.choice(('0xC08D', '0xC0AD'))}; if {{[debug read memory $a]}} {{debug write memory $a 1}}}}}}")   # soon a K.O.: rounds, winner
     t += rnd.uniform(.8, 1.3); ev += [f"k {t:.2f} 0.04 8 1", f"after time {t + .06:.2f} {{set throttle on}}", f"after time {t + .28:.2f} {{foto {i}}}"]; t += .7 if os.environ.get("EXT") else 4.2
 v = "VDP" if port == "98" else "V9968"
-open(T + "/t.tcl", "w").write("""set throttle off
+open(T + "/t.tcl", "w").write("""""" + ("set z80_freq_locked false; set z80_freq " + os.environ["TURBO"] if os.environ.get("TURBO") else "") + """
+set throttle off
 set maxframeskip 0
 set go 0
 proc k {t d r m} { after time $t "keymatrixdown $r $m"; after time [expr {$t+$d}] "keymatrixup $r $m" }

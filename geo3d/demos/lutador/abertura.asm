@@ -11,9 +11,17 @@
 ; VRAM loads by parts (T_SEG), 128 bytes at a time, whenever the program
 ; waits for the blank; NEED waits for a part that is wanted now.
 ; ============================================================================
-; 128 bytes from HL to the port C, 18 cycles each
-o128:   call o64
-o64:    db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+; 128 bytes from HL to the port C, 18 cycles each (o114: 114, a quarter of a block of music)
+o128:   db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+o114:   db 0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
+        db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
         db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
         db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
         db 0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3,0xED,0xA3
@@ -38,11 +46,11 @@ left:   ld b, 0
         ld a, (hl)
         sub e
         ret
-; 128 bytes of the part A, or of the page already begun (2 KB if LWAIT). Z: it is complete
-lchunk: ld hl, (lpos)
-        ld c, a
-        ld a, h
-        or l
+; 128 bytes of the part A, or of the page already begun (LWAIT: so many times 128 more). Z: it is
+; complete. A packed page is unpacked 4 KB at a time to ZBUF, in slices too, and copied from there
+lchunk: ld c, a
+        ld a, (lbusy)
+        or a
         jr nz, xlc_2
         call left                       ; HL -> its entry, E = pages begun
         ret z
@@ -56,14 +64,15 @@ lchunk: ld hl, (lpos)
         ld h, b
         ld l, a
         ld d, 0
+        add hl, de                      ; 5 bytes each: bank, page of VRAM, address
+        add hl, de
         add hl, de
         add hl, de
         add hl, de
         ld de, lbank
         push bc
-        ldi
-        ldi
-        ldi
+        ld bc, 5
+        ldir
         pop bc
         pop de
         ld hl, lbank + 2
@@ -73,7 +82,7 @@ lchunk: ld hl, (lpos)
         dec hl
         ld a, (hl)
         inc a
-        jr z, xlc_c
+        jp z, xlc_c
         ld a, (lseg)
         ld (lopen), a
         ld c, a
@@ -81,8 +90,22 @@ lchunk: ld hl, (lpos)
         ld hl, lidx
         add hl, bc
         inc (hl)
+        ld hl, (lbank + 3)
+        ld (zsrc), hl
+        ld hl, ZBUF
+        ld (zdst), hl
         ld hl, 0
-xlc_2:  ld a, (lbank + 2)
+        ld (lpos), hl
+        ld a, 1
+        ld (lbusy), a
+xlc_2:  ld a, (lbank + 1)
+        bit 6, a
+        jr z, xlc_7
+        ld a, (zdst + 1)                ; packed: is there a block ready?
+        cp (ZBUF >> 8) + 16
+        jp c, unpack
+xlc_7:  ld hl, (lpos)
+        ld a, (lbank + 2)
         rrca
         rrca
         rrca
@@ -101,16 +124,18 @@ xlc_2:  ld a, (lbank + 2)
         or 0x40
         out (VDP_CTRL), a
         ei
-        ld a, (lbank + 1)               ; ASCII16-X: bits 8 to 11 of the bank in the address
-        and 0x0F
-        or 0x70
-        ld d, a
-        ld e, 0
-        ld a, (lbank)
-        ld (de), a
-        set 7, h
+        ld c, h
+        call lmap
+        ld a, (lbank + 1)
+        bit 6, a
+        ld a, c
+        set 7, a                        ; from the ROM,
+        jr z, xlc_8
+        and 0x0F                        ; or from the buffer
+        or ZBUF >> 8
+xlc_8:  ld h, a
         ld c, VDP_DATA
-        ld a, (lwait)                   ; so many times 128 more
+        ld a, (lwait)
         or a
         jr z, xlc_3
 xlc_4:  call o128
@@ -119,19 +144,133 @@ xlc_4:  call o128
 xlc_3:  call o128
         ld a, 1
         ld (0x7000), a
-        ld a, h                         ; C000h, the end of the page, is 0
-        and 0x3F
+        ld a, (lwait)                   ; the new place
+        inc a
+        rrca
+        ld l, a
+        and 0x7F
         ld h, a
+        ld a, l
+        and 0x80
+        ld l, a
+        ld de, (lpos)
+        add hl, de
+        ld (lpos), hl
+        ld a, l                         ; the next 4 KB?
+        or a
+        jr nz, xlc_9
+        ld a, h
+        and 0x0F
+        jr nz, xlc_9
+        ld de, ZBUF
+        ld (zdst), de
+xlc_9:  ld a, h
+        cp 0x40
+        jr nc, xlc_5
         cp 0x14
-        jr c, xlc_5
+        jr c, xlc_6
         ld a, (lbank + 1)               ; bit 7: the last 20 lines of a picture, the rest is empty
         rlca
-        jr nc, xlc_5
-        ld hl, 0
-xlc_5:  ld (lpos), hl
-        ld a, 1
+        jr nc, xlc_6
+xlc_5:  ld hl, 0
+        ld (lpos), hl
+        xor a
+        ld (lbusy), a
+xlc_6:  ld a, 1
         or a
         ret
+; the page's bank: ASCII16-X has its bits 8 to 11 in the address
+lmap:   ld a, (lbank + 1)
+        and 0x0F
+        or 0x70
+        ld d, a
+        ld e, 0
+        ld a, (lbank)
+        ld (de), a
+        ret
+; a slice of the block (lzpack.c has the format): 128 bytes, 512 in the menus, or all of it
+unpack: call lmap
+        ld hl, (zdst)
+        ld a, (lwait)
+        or a
+        ld de, 128
+        jr z, xun_1
+        ld de, 512
+        cp 15
+        jr c, xun_1
+        ld de, 4096
+xun_1:  add hl, de
+        ld a, h
+        cp (ZBUF >> 8) + 16
+        jr c, xun_2
+        ld hl, ZBUF + 4096
+xun_2:  push ix
+        push hl
+        pop ix                          ; IX = as far as this slice goes
+        ld hl, (zsrc)
+        ld de, (zdst)
+xun_3:  ld a, (hl)                      ; the token
+        ex af, af'
+        ld a, (hl)
+        inc hl
+        and 0x70
+        jr z, xun_5
+        rrca
+        rrca
+        rrca
+        rrca
+        cp 7
+        jr nz, xun_4
+        add a, (hl)
+        inc hl
+        jr c, xun_c
+xun_4:  ld c, a
+        ld b, 0
+        ldir
+xun_5:  ld a, d
+        cp (ZBUF >> 8) + 16
+        jr z, xun_e
+        ex af, af'
+        ld c, (hl)
+        inc hl
+        ld b, 0xFF
+        or a
+        jp p, xun_6
+        ld b, (hl)
+        inc hl
+xun_6:  and 15
+        add a, 3
+        cp 18
+        jr nz, xun_7
+        add a, (hl)
+        inc hl
+xun_7:  push hl
+        ld h, d
+        ld l, e
+        add hl, bc
+        ld c, a
+        ld b, 0
+        ldir
+        pop hl
+        ld a, e
+        db 0xDD, 0x95                   ; SUB IXL (z80asm 1.8 takes IXL for IXH, and the other way round)
+        ld a, d
+        db 0xDD, 0x9C                   ; SBC A, IXH
+        jr c, xun_3
+        ld a, d                         ; full, but for the token that ends it
+        cp (ZBUF >> 8) + 16
+        jr z, xun_3
+xun_e:  pop ix
+        ld (zsrc), hl
+        ld (zdst), de
+        ld a, 1
+        ld (0x7000), a
+        or a
+        ret
+xun_c:  ld c, a                         ; 256 literals or more
+        ld b, 1
+        ldir
+        jr xun_5
 ; a page that is the same as in the stage's first picture (bank C >> 4): the VDP copies it
 xlc_c:  ld a, (qn)
         or a
@@ -176,9 +315,9 @@ xlc_c:  ld a, (qn)
         inc hl
         ld (hl), 64
         ld b, 3
-xlc_6:  inc hl
+xlc_k:  inc hl
         ld (hl), 0
-        djnz xlc_6
+        djnz xlc_k
         inc hl
         ld (hl), 0xD0                   ; HMMM
         call pump
@@ -221,8 +360,8 @@ toslot: ld d, a
         ld a, (lopen)                   ; (a page of the old one is dropped)
         cp c
         jr nz, xts_1
-        ld hl, 0
-        ld (lpos), hl
+        xor a
+        ld (lbusy), a
 xts_1:  xor a
         ld (ldone), a
         ld b, a
@@ -341,8 +480,8 @@ xnd_1:  push bc
         cp d
         jr z, xnd_5
         jr nc, xnd_2
-xnd_5:  ld a, h                         ; enough of them; but the open page may be one of these
-        or l
+xnd_5:  ld a, (lbusy)                   ; enough of them; but the open page may be one of these
+        or a
         jr z, xnd_3
         ld a, (lopen)
         ld b, a
@@ -415,13 +554,19 @@ xbg_3:  ld a, h
         jr nz, xbg_7
         ld a, 7
         ld (lwait), a
-xbg_7:  ld a, h
-        or l
+xbg_7:  ld a, (lbusy)
+        or a
         jp nz, lchunk
         ld hl, bg_o1                    ; first what cannot wait, in the order each moment asks for
         ld a, (demo)
         or a
         jr nz, xbg_4
+        ld a, (who1)
+        call rest
+        jr nz, xbg_a
+        ld a, (who2)
+        call rest
+        jr nz, xbg_a
         ld hl, bg_o2
 xbg_4:  ld a, (hl)
         inc hl
@@ -454,6 +599,25 @@ xbg_9:
         ret nz
         endif
         jr xbg_4
+xbg_a:  ld a, (mode)                    ; (the title has not chosen yet)
+        or a
+        ld a, c
+        ld (lseg), a
+        jp nz, lchunk
+        ld hl, bg_o2
+        jr xbg_4
+; the part C with the rest of the fighter A; Z: it is here
+rest:   call restn
+        push bc
+        call left
+        pop bc
+        ret
+restn:  ld c, 8                         ; the first one's is part 8, the others' from 10 on
+        or a
+        ret z
+        add a, 9
+        ld c, a
+        ret
 xbg_8:  ld c, 0                         ; then the rest: the animation of the stages
 xbg_1:  ld a, c
         ld (lseg), a

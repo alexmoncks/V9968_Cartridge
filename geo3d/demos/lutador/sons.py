@@ -51,7 +51,7 @@ CHUNK, RING, PERBANK = 456, 70, 35
 SRATE = 11025 * 1.125           # samples: 12403 Hz; for 256 KB, as many as fit
 SAY = "round um dois tres lute ko voce vence perde".split()
 HEAD = 0x600                    # headers of the waves, then the ring, then the samples
-PSGRATE = 7800
+PSGRATE = 7600
 
 
 @memo

@@ -126,6 +126,26 @@ barras e efeitos ficam sempre na memória. As arenas revezam-se em dois lugares 
 entrar enquanto o cursor está sobre ela. Dos quadros de animação só vêm da ROM as páginas que mudam; as outras,
 o VDP copia do primeiro.
 
+## Páginas compactadas
+
+O que não tem hora certa para chegar vai compactado na ROM (`lz.py`, `lzpack.c`, que precisa de um compilador C; sem
+ele a ROM sai maior). O formato é um LZ por bytes feito para o Z80: cada página de 16 KB são quatro blocos de 4 KB,
+abertos em E000h e copiados para a VRAM. `unpack` trabalha em fatias de 128 bytes, para caber no fim de um quadro da
+luta. As partes da abertura vão inteiras, porque abrir uma página leva cerca de três vezes o tempo de copiá-la.
+
+| | |
+|---|---|
+| gráficos desta ROM, se tudo fosse compactado | 3648 KB em 1282 KB |
+| compactados de fato | 1712 KB em 672 KB; a ROM foi de 6240 para 5200 KB |
+| um lutador, com as poses usadas / com a folha inteira | cerca de 65 KB / 190 a 250 KB |
+| espera ao entrar na luta, correndo pelos menus (9 s) | 3,6 s a 3,58 MHz; 0,2 s a 5,37 MHz |
+
+## Z80 mais rápido
+
+Ao ligar, `speed` conta as voltas de um laço entre dois retraços. Num Z80 acelerado, a interrupção de linha espera um
+pouco antes de trocar a rolagem (sem isso, meia linha sai errada em cada faixa) e a voz no PSG mantém a altura.
+Testado no openMSX a 3,58, 5,37 e 7,16 MHz (`TURBO=5369318` nos testes). A velocidade não pode mudar com o jogo ligado.
+
 ## Abertura
 
 `[cenario] abertura` aponta para um vídeo da abertura do fliperama, que fica na sua máquina. Nada dele é tocado
