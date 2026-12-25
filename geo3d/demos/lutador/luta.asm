@@ -273,6 +273,9 @@ lag2:   equ 0xCFBF                      ; 3
 bseen:  equ 0xCFC4                      ; 6: clock, lives, gauges as last seen; 1: the bars still move
 hudn:   equ 0xCFCA                      ; 1: the gauges were drawn again
 sfin:   equ 0xCFCB                      ; 1: a Super ended the round: rays behind, no bars
+vst:    equ 0xCFCD                      ; blanks left of the "VS" screen
+faixa:  equ 0xCFD0                      ; 3: the colour of the winner's band
+frase:  equ 0xCFCE                      ; which of his two phrases the winner says
 sombra: equ 0xCFCC                      ; not 0: the Super's blue shadows have their colours; pictures they last
 hudf:   equ 0xCFC2                      ; tables that lack all of the bars' sprites
 cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
@@ -1019,8 +1022,7 @@ sc_c:
         ld a, 0x25                      ; the bank on show: the menus' 5,
         jr nz, sc_b
         ld a, (sfin)
-        ld hl, champt
-        or (hl)
+        or a
         ld hl, stkind
         jr nz, sc_d
         bit 0, (hl)
@@ -1061,8 +1063,7 @@ sc_a:   ld c, a
         ld (de), a
         ret
 sc_f:   ld a, (sfin)
-        ld hl, champt
-        or (hl)
+        or a
         jr z, sc_n
         ld a, (frame)
         ld b, a
@@ -1183,6 +1184,12 @@ sprites:
         call bars
         ld hl, satbuf + HUDB
         ld (satp), hl
+        ld a, (vst)
+        or a
+        jp nz, vs_spr
+        ld a, (champt)
+        or a
+        jp nz, win_spr
         ld ix, e1
         call object
         ld ix, e2
@@ -1195,15 +1202,6 @@ sprites:
         ld ix, s2
         call object
         call pump
-        ld a, (champt)
-        or a
-        jr z, sp_1
-        call champion
-        push ix
-        call fighter
-        pop ix
-        call shadow
-        jr sp_2
 sp_1:   ld ix, f1
         call fighter
         call pump
@@ -1243,6 +1241,236 @@ sp_2:   call pump
         inc hl
         ld (satp), hl
         ret
+
+; ---------------------------------------------------------------- "VS" and the winner
+; the row of sprites at HL: 11 bytes, as from wx on
+linha:  ld de, wx
+        ld bc, 11
+        ldir
+        push hl
+        call place
+        pop hl
+        ret
+; the portrait of the fighter A at HL, 57 or 36 lines down: B; C = colours, mirror
+rosto:  ld (wx), hl
+        ld l, a
+        ld h, 0
+        add hl, hl
+        ld de, T_ROSTO
+        add hl, de
+        ld a, (hl)
+        ld (wpg), a
+        inc hl
+        ld a, (hl)
+        ld (wpat), a
+        ld l, b
+        ld h, 0
+        ld (wy), hl
+        ld a, c
+        ld (wat), a
+        ld a, 5
+        ld (wn), a
+        ld a, 16
+        ld (wmx), a
+        ld hl, 64 * 256 + 0x80          ; 64 lines, 32 and 16: 112, so that the box below has its own
+        call ro_1
+        ld hl, 32 * 256 + 0x40
+        call ro_1
+        ld hl, 16 * 256
+ro_1:   ld a, l                         ; H lines, L = their size's bits; then the next ones
+        ld (wsz), a
+        ld a, h
+        ld (wmy), a
+        push hl
+        ld hl, (wx)                     ; (place moves both)
+        push hl
+        ld a, (wpat)
+        push af
+        call place
+        pop af
+        pop hl
+        ld (wx), hl
+        pop hl
+        ld e, h
+        ld d, 0
+        add a, h
+        ld (wpat), a
+        ld hl, (wy)
+        add hl, de
+        ld (wy), hl
+        ret
+; the name of the fighter A, his middle at C, B lines down
+nome:   push bc
+        call who_at
+        ld de, 4
+        add hl, de
+        ld de, wpg
+        ldi
+        ldi
+        ld a, (hl)
+        ld (wn), a
+        pop bc
+        add a, a
+        add a, a
+        add a, a
+        neg
+        add a, c
+        ld l, a
+        ld h, 0
+        ld (wx), hl
+        ld l, b
+        ld (wy), hl
+        ld a, 16
+        ld (wmx), a
+        ld (wmy), a
+        xor a
+        ld (wat), a
+        ld (wsz), a
+        jp place
+vs_spr: ld hl, satbuf                   ; all the 64 sprites are for this
+        ld (satp), hl
+        ld e, 0                         ; the faces come from the sides
+        sub 140
+        jr c, vs_1
+        ld e, a
+        add a, a
+        add a, e
+        add a, a
+        add a, a
+        ld e, a
+vs_1:   push de
+        ld a, (vst)                     ; then the letters, white at first
+        cp 138
+        jr nc, vs_3
+        push af
+        ld hl, vs_t
+        ld de, wx
+        ld bc, 11
+        ldir
+        pop af
+        cp 128
+        jr c, vs_2
+        ld a, PS_BRANCO
+        ld (wat), a
+vs_2:   call place
+        ld a, (who1)
+        ld bc, 148 * 256 + 48
+        call nome
+        ld a, (who2)
+        ld bc, 148 * 256 + 208
+        call nome
+vs_3:   pop de
+        push de
+        ld d, 0
+        ld hl, 12
+        or a
+        sbc hl, de
+        ld a, (who1)
+        ld bc, 36 * 256 + PS_RYU
+        call rosto
+        pop de
+        ld d, 0
+        ld hl, 164
+        add hl, de
+        ld a, (who2)
+        ld bc, 36 * 256 + 0x10 + PS_KEN
+        call rosto
+        jp sp_2
+vs_t:   dw 88, 112
+        db 5, 16, 64, PS_FOGO, 0x80, G_VS, P_VS
+win_spr:
+        ld hl, satbuf
+        ld (satp), hl
+        ld a, (opal)                    ; the band goes from red to white and back, at the blank
+        or a
+        jr nz, wn_4
+        ld a, (frame)
+        rrca
+        and 31
+        cp 16
+        jr c, wn_1
+        cpl
+        and 15
+wn_1:   add a, a
+        ld h, a
+        ld l, a
+        ld (faixa + 1), hl
+        ld a, 31
+        ld (faixa), a
+        ld hl, faixa - 3 * (PS_BRANCO * 16 + 1)
+        ld (opalp), hl
+        ld a, PS_BRANCO * 16 + 1
+        ld (opal1), a
+        ld a, 1
+        ld (opaln), a
+        ld (opal), a
+wn_4:   ld hl, wn_t
+        ld b, 4
+wn_3:   push bc
+        call linha
+        pop bc
+        djnz wn_3
+        call champion
+        ld a, (ix + O_WHO)
+        ld hl, 88
+        ld bc, 58 * 256 + PS_RYU
+        push af
+        call rosto
+        pop af
+        push af
+        ld bc, 84 * 256 + 210
+        call nome
+        ld hl, wn_v
+        call linha
+        pop af
+        add a, a                        ; what he says
+        ld b, a
+        ld a, (frase)
+        add a, b
+        add a, a
+        ld e, a
+        ld d, 0
+        ld hl, T_FRASE
+        add hl, de
+        push hl
+        ld hl, wn_f
+        ld de, wx
+        ld bc, 9
+        ldir
+        pop hl
+        ld de, wpg
+        ldi
+        ldi
+        call place
+        ld hl, wn_c                     ; and its box: four lines, a veil
+        ld b, 5
+wn_2:   push bc
+        call linha
+        pop bc
+        djnz wn_2
+        jp sp_2
+wn_t:   dw 48, 10                       ; the letters, 48 lines; the band's two ends, a sprite each
+        db 10, 16, 32, PS_BRANCO, 0x40, G_WINNER, P_WINNER + 3
+        dw 48, 42
+        db 10, 16, 16, PS_BRANCO, 0, G_WINNER, P_WINNER + 0x23
+        dw 0, 10
+        db 1, 48, 46, PS_BRANCO, 0, G_WINNER, P_WINNER
+        dw 208, 10
+        db 1, 48, 46, PS_BRANCO, 0, G_WINNER, P_WINNER
+wn_v:   dw 170, 102
+        db 5, 16, 16, 0, 0, G_VENCEU, P_VENCEU
+wn_f:   dw 40, 171
+        db 11, 16, 32, 0, 0x40
+wn_c:   dw 28, 166
+        db 1, 200, 1, 0, 0, G_BRANCO, P_BRANCO
+        dw 28, 207
+        db 1, 200, 1, 0, 0, G_BRANCO, P_BRANCO
+        dw 28, 166
+        db 1, 1, 42, 0, 0, G_BRANCO, P_BRANCO
+        dw 227, 166
+        db 1, 1, 42, 0, 0, G_BRANCO, P_BRANCO
+        dw 29, 167
+        db 1, 198, 40, 0x40, 0, G_PRETO, P_PRETO
 
 ; the row of sprites described by wx ... wpat
 place:  ld a, (wn)
@@ -1836,6 +2064,9 @@ bv_2:   dec hl
         jr z, bv_3
         jr c, bv_3
         dec (hl)
+        ld a, (hl)                      ; (not past an empty bar: 1 - 2 = 255, a full one)
+        cp b
+        jr z, bv_3
         dec (hl)
 bv_3:   ld a, (hl)
         cp b
@@ -2088,25 +2319,7 @@ words:  ld ix, f1
         jr z, wd_2
         ld hl, wd_em
         jr wd_2
-wd_1:   ld a, (champt)
-        or a
-        jr z, wd_3
-        call champion
-        ld a, (ix + O_WHO)
-        call who_at
-        ld de, 7
-        add hl, de
-        push hl
-        ld hl, wd_v1
-        ld de, wx
-        ld bc, 11
-        ldir
-        pop hl
-        ld de, wpg
-        ldi
-        ldi
-        jp place
-wd_3:   ld a, (introt)
+wd_1:   ld a, (introt)
         or a
         jr z, wd_4
         cp 51
@@ -2138,8 +2351,6 @@ wd_r2:  dw 80, 78
         db 6, 16, 32, 0, 0x40, G_ROUND2, P_ROUND2
 wd_r3:  dw 80, 78
         db 6, 16, 32, 0, 0x40, G_ROUND3, P_ROUND3
-wd_v1:  dw 64, 48
-        db 8, 16, 32, 0, 0x40, 0, 0
 wd_lu:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_LUTE, P_LUTE
 hits:   ld a, (ix + O_CTIME)
@@ -2197,7 +2408,10 @@ hi_t:   db 1, 16, 16, 0, 0
 ; the attributes to the hidden table
 attributes:
         ld a, (sfin)                    ; no bars: the rest takes their place
-        or a
+        ld hl, vst
+        or (hl)
+        ld hl, champt
+        or (hl)
         jr z, at_0
         ld a, (satb)
         ld b, 28
@@ -2205,8 +2419,12 @@ attributes:
         ld a, 8
         ld b, 14
         call wregi
-        ld hl, (satp)
         ld de, satbuf + HUDB
+        ld a, (sfin)
+        or a
+        jr nz, at_8
+        ld de, satbuf
+at_8:   ld hl, (satp)
         or a
         sbc hl, de
         ex de, hl
@@ -3019,6 +3237,8 @@ ps_1:   ld a, (demo)
         cp 2
         ret z
 ps_2:   ld a, 1                         ; bars, fighters
+        call need
+        ld a, 12                        ; faces and letters of "VS" and "WINNER"
         call need
         ld a, (who1)                    ; those two, all of them
         call resto
@@ -4027,6 +4247,12 @@ again:  ld a, 1                         ; the match is over: other fighters?
         ld (modereq), a
         ret
 newmatch:
+        ld a, (demo)
+        or a
+        ld a, 0
+        jr nz, nm_1
+        ld a, 150
+nm_1:   ld (vst), a
         ld hl, 0
         ld (wins1), hl
         ld a, h
@@ -4060,8 +4286,11 @@ reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
         pop af
         ld (f1 + O_GAUGE), a
         call dress
-        call hudinit
-        ld a, (who1)                    ; their names and faces
+        call placar
+        jr re_1
+; the bars' sprites, with their names and faces
+placar: call hudinit
+        ld a, (who1)
         ld de, satbuf + 24 * 8
         ld c, 0
         call hname
@@ -4074,7 +4303,8 @@ reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
         call hface
         ld a, (who2)
         ld de, satbuf + 18 * 8 + 5
-        call hface
+        jp hface
+re_1:
         ld a, 99
         ld (tmr), a
         ld a, TEMPO
@@ -4110,7 +4340,58 @@ reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
         ld (aitime), a
         ld a, 110 + NAR * 35                       ; "ROUND n", then "LUTE!"
         ld (introt), a
+        ld a, (vst)
+        or a
+        ret z
+        ld a, (who1)                    ; "VS": both faces, the stage in the dark
+        ld c, PS_RYU * 16
+        call rostop
+        ld a, (who2)
+        ld c, PS_KEN * 16
+        call rostop
+        ld hl, T_VSP
+        call fogo
+        ld de, 0xBE00 - 288
+        jp stpal
+fogo:   ld a, PS_FOGO * 16              ; the 16 colours at HL for the fire's set
+        jr ro_p
+; the colours of the portrait of the fighter A, from the colour C on
+rostop: ld l, a
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ld d, h
+        ld e, l
+        add hl, hl
+        add hl, de
+        ld de, T_ROSTOP
+        add hl, de
+        ld a, c
+ro_p:   call pal_at
+        ld bc, 48 * 256 + VDP_PAL
+        otir
         ret
+; the "VS" is over: a blow, after a while, or its time
+vslog:  dec a
+        ld (vst), a
+        jr z, vl_1
+        cp 100
+        ret nc
+        ld b, a
+        ld a, (pads + 2)
+        ld hl, pads + 6
+        or (hl)
+        ret z
+vl_1:   xor a
+        ld (vst), a
+        ld hl, T_PAL + PS_FOGO * 48
+        call fogo
+        call placar
+        call dress
+        ld de, 0x8020 - 288
+        jp stpal
 
 ; time is over: the one with more life won the round
 timeup: ld hl, tover
@@ -4146,6 +4427,18 @@ over:   ld a, (tover)
         jp reset
 ov_1:   ld a, 255
         ld (champt), a
+        ld a, (bcount)                  ; his face, his phrase, the stage in the dark
+        and 1
+        ld (frase), a
+        xor a
+        ld (sombra), a
+        push ix
+        ld a, (ix + O_WHO)
+        ld c, PS_RYU * 16
+        call rostop
+        ld de, 0xBE00 - 288
+        call stpal
+        pop ix
         ld a, (cam)                     ; he stands in the middle, alone
         add a, 128
         ld (ix + O_X), a
@@ -4342,7 +4635,10 @@ lg_a:   ld b, a
         pop bc
 lg_b:   ld a, b
 lg_0:   ld (farn), a
-lg_1:   ld a, (champt)
+lg_1:   ld a, (vst)
+        or a
+        jp nz, vslog
+        ld a, (champt)
         or a
         jp nz, champ
         ld a, (kot)

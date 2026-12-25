@@ -827,8 +827,8 @@ xbg_e:  ld a, 1                         ; nothing is missing any more
         ld (ldone), a
         ret
 bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 11, 0xFF       ; (15: the samples of the OPL4)
-bg_o2:  db 10, 15, 1, 2, 7, 0, 8, 9, 11, 0xFF           ; the title
-bg_o3:  db 10, 1, 2, 15, 11, 0xFF                       ; from the choice of fighters on
+bg_o2:  db 10, 15, 1, 12, 2, 7, 0, 8, 9, 11, 0xFF           ; the title
+bg_o3:  db 10, 1, 12, 2, 15, 11, 0xFF                       ; from the choice of fighters on
 
         if OPL
 ; the same for the samples of the OPL4: never inside a block of the music, which owns the address

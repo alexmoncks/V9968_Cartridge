@@ -7,7 +7,7 @@ import json, os, random, subprocess, sys
 import numpy as np
 from PIL import Image
 port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", "24"])[2] or 24) if len(sys.argv) > 2 else 24; D = os.path.dirname(os.path.abspath(__file__)) + "/out/luta"; T = D + "/teste" + port; os.makedirs(T, exist_ok=True)
-E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int)
+E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int); pal0 = pal.copy()
 L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {2: d4(2)}; PZ = np.load(D + "/poses.npz"); PO = {i: np.stack([PZ[str(i)] >> 4, PZ[str(i)] & 15], -1).reshape(4096, 256) for i in range(E["NWHO"])}; AR = np.load(D + "/arenas.npz"); NW, NS = E["NWHO"], E["NSTAGE"]; ROM = open(f"{D}/LUTA_{port}.ROM", "rb").read(); SB = lambda s: np.frombuffer(ROM[(E["STAGEBANK"] + s) * 0x4000:][:0x4000], "u1").astype(int)      # a stage: numbers, 160 colours, offsets
 rnd = random.Random(int(os.environ.get("SEED", 11))); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80), (3, 2)] + ([(3, 0x80), (4, 2), (3, 0x40), (4, 1), (5, 4), (4, 0x10), (5, 0x40), (3, 0x20), (4, 0x20)] if os.environ.get("DOIS") else [])
 t = 0; ev = []; WHO = [int(c) for c in os.environ.get("QUEM", f"{rnd.randrange(NW)}{rnd.randrange(NW)}{rnd.randrange(NS)}")]          # first, second fighter, stage
@@ -60,6 +60,7 @@ class Scene:
         out[:, :8] = 0; return out
 lost = [l for l in r.stderr.splitlines() if "SEM PAUSA" in l]                  # a digitised voice on the PSG holds the keys back: foto presses again
 def colours():                                                             # of the chosen stage and fighters
+    pal[48:64] = pal0[48:64]
     pal[96:256] = SB(WHO[2])[32:512].reshape(160, 3)
     for s_, w_, o_ in ((E["PS_RYU"], WHO[0], 0), (E["PS_KEN"], WHO[1], WHO[0] == WHO[1])): pal[16 * s_:16 * s_ + 16] = g("T_COR")[48 * (2 * w_ + o_):][:48].reshape(16, 3)
 bad = lim = n = menus = 0; seen = set()
@@ -68,8 +69,8 @@ for i in range(N):
     m = np.fromfile(f"{T}/e_{i}.bin", "u1").astype(int)
     if m[0x163] != 3 or m[0x16B]: menus += 1; continue                    # the match ended, and the keys are choosing again
     WHO = [int(v) for v in m[0x165:0x168]]; colours(); cam = m[12]; st_ = SB(WHO[2]); o = st_[512 + 16 * cam:][:16]; YC = st_[1]; ys = E["ys"][WHO[2]]; n += 1
-    ch = int(m[0x7F]); sf = int(m[0xFCB]); bgf = m[1] | 256 if sf or ch else 0
-    if m[0x1F] and not sf: pal[96:244] = np.round(pal[96:244] * .42)
+    ch = int(m[0x7F]); sf = int(m[0xFCB]); vs = int(m[0xFCD]); bgf = m[1] | 256 if sf else 0
+    if (m[0x1F] or vs or ch) and not sf: pal[96:244] = np.round(pal[96:244] * .42)
     if sf: pal[244:256] = g("T_RAIOS")[36:72].reshape(12, 3)
     if m[0xFCC]: pal[81:96] = g("T_AZUL")[3:48].reshape(15, 3)
     else: pal[81:96] = 31
@@ -102,6 +103,21 @@ for i in range(N):
             if q[16]:
                 for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 59, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
                 s.add(x + 4, 59, tile("HITS", 48, 16), 0)
+        if vs or ch:                                                   # the "VS", or the winner
+            s.L = []; tl = lambda n_, w, h: (lambda p, q: S4[2][q * 256 + (p >> 4) * 16:][:h, (p & 15) * 16:][:, :w])(E["P_" + n_], E["G_" + n_] >> 4); up = [w_.upper() for w_ in N_]; ro = lambda w_, set_: pal.__setitem__(slice(16 * set_, 16 * set_ + 16), g("T_ROSTOP")[48 * w_:][:48].reshape(16, 3))
+            def nm(w_, x, y): s.add(x - W_[w_] // 2, y, tl("N_" + up[w_], W_[w_], 16), 0)
+            if vs:
+                pal[48:64] = g("T_VSP")[:48].reshape(16, 3); vv = vs + alt - 1; e_ = 12 * max(0, vv - 140); ro(WHO[0], 2); ro(WHO[1], 4)
+                if vv < 138: s.add(88, 113, tl("VS", 80, 64), 3 if vv < 128 else 5); nm(WHO[0], 48, 149); nm(WHO[1], 208, 149)
+                s.add(12 - e_, 37, tl("ROSTO_" + up[WHO[0]], 80, 112), 2); s.add(164 + e_, 37, tl("ROSTO_" + up[WHO[1]], 80, 112), 4, mir=1)
+            else:
+                w_ = WHO[0 if m[0x7C] == 2 else 1]; ro(w_, 2); b_ = (m[1] - alt) >> 1 & 31; b_ = 2 * (b_ if b_ < 16 else ~b_ & 15); pal[81] = 31, b_, b_; s.add(48, 11, tl("WINNER", 256, 48)[:, 48:208], 5); s.add(0, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(208, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(88, 59, tl("ROSTO_" + up[w_], 80, 112), 2); nm(w_, 210, 85); s.add(170, 103, tl("VENCEU", 80, 16), 0); s.add(40, 172, tl(f"FRASE{w_}{m[0xFCE]}", 176, 32), 0)
+                for x_, y_, w2, h2 in ((28, 167, 200, 1), (28, 208, 200, 1), (28, 167, 1, 42), (227, 167, 1, 42)): one(x_, y_, w2, h2, "BRANCO")
+                s.add(29, 168, tl("PRETO", 16, 16), 0, 1, 198, 40)
+            e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; d = int((~ok).sum())
+            if alt == 1 or d < best[0]: best = d, ok, e, s
+            if not d: break
+            continue
         if sf: s.L = [l_ for l_ in s.L if l_[3] not in (0,) and not (l_[1] == 9 and l_[2].shape == (32, 32))]
         if sf: pass
         elif m[0x22] and m[0xFBB]: s.add(80, 79, tile("TEMPO" if m[0xFBB] == 1 else "EMPATE", 96, 32), 0)

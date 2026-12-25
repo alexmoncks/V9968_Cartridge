@@ -108,6 +108,12 @@ No Super, o cenário escurece (as cores escuras de cada arena ficam em BE00h do 
 azul; o conjunto branco dos golpes vira azul enquanto isso (`ghost`, `azul`). Se o Super encerra o round, os raios
 amarelos tomam a tela, sem placar, por uns 2 s (`rays`), e só então aparece o "K.O.".
 
+Antes da luta vem o "VS" (`vs_spr`, 2,5 s; um golpe pula) e, no fim, a tela "WINNER" com uma de duas frases do vencedor
+(`win_spr`; `PHRASES`, em `luta.py`). Os rostos e as letras vêm de `[rostos]`, no `luta.cfg`: PNG com transparência, até
+80 x 107 pontos, 15 cores cada; sem os arquivos, o rosto da pose parada é ampliado e as letras são desenhadas. Cada rosto
+usa três fileiras de sprites (64, 32 e 16 linhas) para não dividir linhas com a faixa e a caixa da frase: são 16 por linha.
+As cores da luta voltam quando o "VS" acaba.
+
 ## Como chega a 60 quadros/s
 
 | Parte | Como é feita |
