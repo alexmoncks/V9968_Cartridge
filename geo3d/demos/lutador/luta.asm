@@ -197,7 +197,6 @@ dtime:  equ 0xC199
 dpad:   equ 0xC19A                      ; 4: keys held: directions, blows; twice
 didle:  equ 0xC19E                      ; 2: pictures of the title without a key
 mute:   equ 0xC1A0
-lidx:   equ 0xC1A1                      ; 8: pages begun, each part
 lpos:   equ 0xC1A9                      ; 2: place in the page being loaded, 0 = none is
 lbank:  equ 0xC1AB                      ; 3: its bank, its place in VRAM
 lwait:  equ 0xC1AE                      ; 1: 2 KB at a time
@@ -218,7 +217,23 @@ dmw:    equ 0xC1C3                      ; width - 16
 dcnt:   equ 0xC1C4
 mon:    equ 0xC1C5                      ; 1: the ring is playing
 orec:   equ 0xCE00                      ; 256
-NHUD:       equ 17              ; (z80asm reads a name defined later as 0 here)
+segs:   equ 0xCF00                      ; 10 x 4: T_SEG, with the stages of the two slots
+lidx:   equ 0xCF30                      ; 10: pages begun, each part
+; the stage on show (arenas.py), from its bank
+stv:    equ 0xCD00
+stkind: equ 0xCD00                      ; 0 with a city behind, 1 flat
+styc:   equ 0xCD01                      ; first line of the floor
+stns:   equ 0xCD02                      ; its strips
+stcam:  equ 0xCD03                      ; the camera's last place
+stnf:   equ 0xCD04                      ; pictures of the animation,
+strate: equ 0xCD05                      ; blanks each
+stx1:   equ 0xCD06                      ; 2: where the fighters begin
+stx2:   equ 0xCD08                      ; 2
+stbank: equ 0xCD0A                      ; bank of a flat stage's pictures,
+stseg:  equ 0xCD0B                      ; and its part
+slots:  equ 0xCD0C                      ; 2: stages in the banks 12-13 and 14-15
+toff:   equ 0xD000                      ; 4096: offsets of the strips, 16 a camera
+NHUD:   equ 21
 HUDB:       equ NHUD * 8
 
         org 0x4000
@@ -231,7 +246,7 @@ init:   di
         ld sp, 0xF000
         ld hl, 0xC000
         ld de, 0xC001
-        ld bc, 0x7FF
+        ld bc, 0x1FFF
         ld (hl), 0
         ldir
         call 0x0138                     ; page 2 -> the slot of page 1
@@ -267,8 +282,13 @@ init:   di
         endif
         ld a, 1
         ld (who2), a
-        ld a, FARRATE
         ld (fart), a
+        ld hl, 0xFFFF
+        ld (slots), hl
+        ld hl, T_SEG
+        ld de, segs
+        ld bc, 4 * NSEG
+        ldir
         ld hl, im2tab                   ; IM 2: any vector -> C9C9h
         ld de, im2tab + 1
         ld bc, 256
@@ -391,6 +411,9 @@ mn_l:   ld a, (shown)
         ld (cam), a
         ld a, (mode)
         cp 3
+        jp nz, mn_k
+        ld a, (stkind)
+        or a
         jp nz, mn_k
         ld hl, places
         ld a, (hid)
@@ -738,12 +761,11 @@ ct_1:   ex de, hl
 off_ptr:
         ld l, a
         ld h, 0
-        ld e, a
-        ld d, h
-        ld b, NBAND - 1
-op_1:   add hl, de
-        djnz op_1
-        ld de, T_OFF
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ld de, toff
         add hl, de
         ret
 ; DE = line in bank 0, B = line on the screen, C = height
@@ -865,9 +887,22 @@ scrolls:
 sc_c:
         endif
         cp 3
-        ld a, 0x21                      ; the bank on show: 1, or the menus' 5
-        jr z, sc_b
-        ld a, 0x25
+        ld a, 0x25                      ; the bank on show: the menus' 5,
+        jr nz, sc_b
+        ld a, (superf)
+        ld hl, champt
+        or (hl)
+        ld hl, stkind
+        jr nz, sc_d
+        bit 0, (hl)
+        jr z, sc_d
+        ld a, (farn)                    ; a flat stage's: two pictures a bank,
+        srl a
+        ld hl, stbank
+        add a, (hl)
+        or 0x20
+        jr sc_b
+sc_d:   ld a, 0x21                      ; or 1: the city, the Super's background
 sc_b:   ld (de), a
         dec e
         xor a                           ; R#23, R#25
@@ -933,7 +968,10 @@ sc_m:   xor a                           ; R#27
         ld (de), a
         inc de
         ret
-sc_n:   ld a, 0x3F
+sc_n:   ld a, (stkind)
+        or a
+        jr nz, sc_g
+        ld a, 0x3F
         ld (de), a
         inc de
         ld a, (hid)
@@ -952,8 +990,12 @@ sc_n:   ld a, 0x3F
         call off_ptr
         pop de
         inc hl
-        ld c, YC - 2
-        ld b, NSTRIP + 1
+sc_h:   ld a, (stns)
+        inc a
+        ld b, a
+        ld a, (styc)
+        sub 2
+        ld c, a
 sc_1:   ld a, (hl)                      ; offset o: R#26 = (o + 7) / 8, R#27 = -o & 7
         inc hl
         push hl
@@ -977,6 +1019,32 @@ sc_1:   ld a, (hl)                      ; offset o: R#26 = (o + 7) / 8, R#27 = -
         ld a, 0xFF
         ld (de), a
         ret
+; flat: the picture's page, all of it at the background's place, then the floor's strips
+sc_g:   ld a, (farn)
+        rrca
+        ld a, 0x3F
+        jr nc, sc_i
+        ld a, 0x7F
+sc_i:   ld (de), a
+        inc de
+        push de
+        ld a, (cam)
+        call off_ptr
+        pop de
+        inc hl
+        ld c, (hl)
+        ld b, tab26 >> 8
+        ld a, (bc)
+        ld (de), a
+        inc de
+        inc b
+        ld a, (bc)
+        ld (de), a
+        inc de
+        ld a, MASKL
+        ld (de), a
+        inc de
+        jr sc_h
 
 ; ---------------------------------------------------------------- sprites
 sprites:
@@ -1444,11 +1512,11 @@ bars:   ld c, 0
         call br_g
         ld a, (wins1)
         ld hl, vit_1
-        ld de, satbuf + 15 * 8 + 5
+        ld de, satbuf + 19 * 8 + 5
         call br_v
         ld a, (wins2)
         ld hl, vit_2
-        ld de, satbuf + 16 * 8 + 5
+        ld de, satbuf + 20 * 8 + 5
         call br_v
         ld a, c
         or a
@@ -1571,10 +1639,14 @@ hud0:   db 120, 9, 16, 16, 0, G_KOM, P_KOM
         db 178, 206, 1, 4, 0, G_FORCA, P_FORCA
         db 13, 205, GAUGEMAX + 2, 6, 0, G_FUNDO, P_FUNDO
         db 177, 205, GAUGEMAX + 2, 6, 0, G_FUNDO, P_FUNDO
-        db 12, 22, 16, 16, 0, G_RYU, P_RYU
-        db 28, 22, 16, 16, 0, G_RYU, P_RYU + 1
-        db 212, 22, 16, 16, 0, G_KEN, P_KEN
-        db 228, 22, 16, 16, 0, G_KEN, P_KEN + 1
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0    ; (the names: hname)
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
+        db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
         db 100, 24, 16, 16, 0, G_VIT0, P_VIT0
         db 140, 24, 16, 16, 0, G_VIT0, P_VIT0
 
@@ -1595,11 +1667,19 @@ wd_1:   ld a, (champt)
         jr z, wd_3
         call champion
         ld a, (ix + O_WHO)
-        or a
+        call who_at
+        ld de, 7
+        add hl, de
+        push hl
         ld hl, wd_v1
-        jr z, wd_2
-        ld hl, wd_v2
-        jr wd_2
+        ld de, wx
+        ld bc, 11
+        ldir
+        pop hl
+        ld de, wpg
+        ldi
+        ldi
+        jp place
 wd_3:   ld a, (introt)
         or a
         jr z, wd_4
@@ -1633,9 +1713,7 @@ wd_r2:  dw 80, 78
 wd_r3:  dw 80, 78
         db 6, 16, 32, 0, 0x40, G_ROUND3, P_ROUND3
 wd_v1:  dw 64, 48
-        db 8, 16, 32, 0, 0x40, G_VENCE1, P_VENCE1
-wd_v2:  dw 64, 48
-        db 8, 16, 32, 0, 0x40, G_VENCE2, P_VENCE2
+        db 8, 16, 32, 0, 0x40, 0, 0
 wd_lu:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_LUTE, P_LUTE
 wd_su:  dw 88, 48
@@ -1814,7 +1892,9 @@ voice:
         or a
         jr z, vo_1
         ld de, NANIMS
-        add hl, de
+vo_3:   add hl, de
+        dec a
+        jr nz, vo_3
 vo_1:   ld a, (hl)
         ld hl, wtop
         cp (hl)
@@ -1829,6 +1909,8 @@ vo_p:   ld a, e                         ; the PSG: the Super and the defeat
         cp AN_DERROTA
         ret nz
 vo_2:   ld a, (ix + O_WHO)
+        cp 2
+        ret nc
         add a, a
         add a, b
         ld (pcmreq), a
@@ -2350,13 +2432,20 @@ cg_0:   xor a
         otir
         ld b, 32
         otir
-        ld a, (mode)
+        ld a, (mode)                    ; 160 colours: the menu's, or the stage's
         cp 3
         jr nz, cg_1
-        ld hl, stage
-        add a, (hl)
-cg_1:   ld hl, T_FUNDO
+        ld a, (stage)
+        add a, STAGEBANK
+        ld (0x7000), a
+        ld hl, 0x8020
+        jr cg_3
+cg_1:   ld hl, 0x8000
         ld de, 480
+        push af
+        ld a, MENUBANK
+        ld (0x7000), a
+        pop af
         or a
         jr z, cg_3
         ld b, a
@@ -2367,6 +2456,8 @@ cg_3:   ld a, 96
         ld bc, 224 * 256 + VDP_PAL      ; 224 + 256
         otir
         otir
+        ld a, 1
+        ld (0x7000), a
         ld a, (mode)
         cp 3
         jp z, newmatch
@@ -2384,20 +2475,27 @@ cg_3:   ld a, 96
         ret
 ; what the new mode needs from the ROM, and its music
 parts:  ld a, (mode)
-        ld c, 4
         cp 3
         jr z, ps_1
         push af
-        ld a, c
+        ld a, 7
         call need
         pop af
         or a
         jr z, ps_0
-ps_1:   ld a, 1
-        call need
+        cp 2
+        call z, hurry
+        jr ps_2
+ps_1:   call arena
         ld a, (demo)
         cp 2
         ret z
+ps_2:   ld a, 1                         ; bars, fighters
+        call need
+        ld a, 3
+        call need
+        ld a, 8
+        call need
         if OPL
         call needopl
         ld a, (mcur)
@@ -2443,9 +2541,11 @@ dress:  ld ix, f1
         ld b, a
         ld a, (who2)
         ld c, a
-        xor b                           ; the same one twice: other clothes
-        xor 1
-        ld b, a
+        cp b                            ; the same one twice: other clothes
+        ld b, 1
+        jr z, dr_2b
+        dec b
+dr_2b:
         call dr_1
         ld a, PS_KEN * 16
 dr_c:   push af                         ; colours: T_COR + 48 * (2 * C + B)
@@ -2465,40 +2565,94 @@ dr_3:   pop af
         ret
 dr_1:   ld (ix + O_WHO), c
         ld (ix + O_SPOSE), 0xFF
+        push bc
         ld a, c
-        or a
-        ld hl, T_P_RYU
-        ld de, T_A_RYU
-        ld a, PS_FX
-        jr z, dr_4
-        ld hl, T_P_KEN
-        ld de, T_A_KEN
-        ld a, PS_FOGO
-dr_4:   ld (ix + O_POSES), l
-        ld (ix + O_POSES + 1), h
-        ld (ix + O_ANIMS), e
-        ld (ix + O_ANIMS + 1), d
+        call who_at
+        ld a, (hl)
+        ld (ix + O_POSES), a
+        inc hl
+        ld a, (hl)
+        ld (ix + O_POSES + 1), a
+        inc hl
+        ld a, (hl)
+        ld (ix + O_ANIMS), a
+        inc hl
+        ld a, (hl)
+        ld (ix + O_ANIMS + 1), a
+        ld bc, 8
+        add hl, bc
+        ld a, (hl)
         ld (iy + O_PAL), a
+        pop bc
         ret
-; the name of the fighter A in two HUD sprites, HL -> page of the first
-hname:  or a
-        ld bc, G_RYU * 256 + P_RYU
-        jr z, hn_1
-        ld bc, G_KEN * 256 + P_KEN
-hn_1:   ld (hl), b
-        inc hl
-        inc hl
-        ld (hl), c
-        ld de, 6
+; HL -> T_WHO's entry of the fighter A
+who_at: add a, a
+        add a, a
+        add a, a
+        add a, a
+        ld l, a
+        ld h, 0
+        ld de, T_WHO
         add hl, de
-        ld (hl), b
+        ret
+; the name of the fighter A in four HUD sprites, DE -> the first one's Y; C = 0 on the left, 1 on the right
+hname:  push de
+        call who_at
+        pop de
         inc hl
         inc hl
-        inc c
+        inc hl
+        inc hl
+        ld a, (hl)
+        ld (rpg), a
+        inc hl
+        ld a, (hl)
+        ld (rpt), a
+        inc hl
+        ld b, (hl)                      ; sprites it needs
+        dec c
+        ld c, 12
+        jr nz, hn_1
+        ld a, b                         ; on the right it ends at 244
+        add a, a
+        add a, a
+        add a, a
+        add a, a
+        neg
+        add a, 244
+        ld c, a
+hn_1:   ex de, hl
+        ld d, 4
+hn_2:   ld a, b
+        or a
+        ld a, 21
+        jr nz, hn_3
+        ld a, 220                       ; not this one
+        inc b
+hn_3:   dec b
+        ld (hl), a
+        inc hl
+        inc hl
+        inc hl
+        inc hl
         ld (hl), c
+        ld a, c
+        add a, 16
+        ld c, a
+        inc hl
+        ld a, (rpg)
+        ld (hl), a
+        inc hl
+        inc hl
+        ld a, (rpt)
+        ld (hl), a
+        inc a
+        ld (rpt), a
+        inc hl
+        dec d
+        jr nz, hn_2
         ret
 
-; one picture of a menu
 menu:   ld hl, mtimer
         inc (hl)
         ld a, (pads)                    ; directions just pressed
@@ -2536,6 +2690,9 @@ me_1:   dec a
         ld hl, newd2
         or (hl)
         ld c, a
+        ld a, c
+        and 15
+        jr z, me_9
         ld a, (stage)
         bit 0, c
         jr z, me_2
@@ -2543,17 +2700,23 @@ me_1:   dec a
 me_2:   bit 1, c
         jr z, me_3
         inc a
-me_3:   cp 3
+me_3:   bit 2, c
+        jr z, me_5
+        sub 4
+me_5:   bit 3, c
+        jr z, me_6
+        add a, 4
+me_6:   bit 7, a
+        jr z, me_7
+        add a, NSTAGE
+me_7:   cp NSTAGE
         jr c, me_4
-        ld a, 0
-        bit 1, c
-        jr nz, me_4
-        ld a, 2
+        sub NSTAGE
 me_4:   ld (stage), a
-        ld a, c
-        and 3
+        call hurry
         ld a, SN_GOLPE
-        call nz, sfx
+        call sfx
+me_9:
         ld a, (pads + 2)
         ld hl, pads + 6
         or (hl)
@@ -2608,9 +2771,21 @@ choose: or a
         ld a, l
         and 3
         ret z
+        ld b, a
         ld a, (de)
-        xor 1
-        ld (de), a
+        bit 0, b
+        jr z, co_1
+        dec a
+co_1:   bit 1, b
+        jr z, co_2
+        inc a
+co_2:   cp NWHO
+        jr c, co_3
+        ld a, 0
+        bit 1, b
+        jr nz, co_3
+        ld a, NWHO - 1
+co_3:   ld (de), a
         call dress
         ld a, SN_GOLPE
         jp sfx
@@ -2659,8 +2834,9 @@ ms_1:   dec a
 ms_2:   ld a, 3
         call frame4
         jp sp_2
-ms_t:   db AX1, AY1, AW1, AH1, AX2, AY2, AW2, AH2, AX3, AY3, AW3, AH3
-ms_b:   db BX1, BY1, BW1, BH1, BX2, BY2, BW2, BH2
+ms_t:   db AX1, AY1, AW1, AH1, AX2, AY2, AW2, AH2, AX3, AY3, AW3, AH3, AX4, AY4, AW4, AH4
+        db AX5, AY5, AW5, AH5, AX6, AY6, AW6, AH6, AX7, AY7, AW7, AH7, AX8, AY8, AW8, AH8
+ms_b:   db BX1, BY1, BW1, BH1, BX2, BY2, BW2, BH2, BX3, BY3, BW3, BH3, BX4, BY4, BW4, BH4
 ms_f:   ld a, (conf1)                   ; fighters: red frame, cyan frame inside
         ld c, a
         ld a, (who1)
@@ -2695,15 +2871,33 @@ ms_5:   call wd_2
         call pump
         jp sp_1
 ; the name A in the row of sprites HL
-mname:  ld de, wx
+mname:  push af
+        ld de, wx
         ld bc, 11
         ldir
-        or a
-        jp z, place
-        ld a, G_KEN
+        pop af
+        call who_at
+        ld de, 4
+        add hl, de
+        ld a, (hl)
         ld (wpg), a
-        ld a, P_KEN
+        inc hl
+        ld a, (hl)
         ld (wpat), a
+        inc hl
+        ld a, (hl)
+        ld (wn), a
+        ld hl, wx
+        ld b, (hl)
+        bit 7, b
+        jp z, place
+        add a, a                        ; the second one ends where the row says
+        add a, a
+        add a, a
+        add a, a
+        sub b
+        neg
+        ld (hl), a
         jp place
 ; the box A of the table HL -> B C D E = x y w h
 box:    add a, a
@@ -2812,15 +3006,15 @@ bar:    ld hl, (satp)
         ret
 wd_ap:  dw 64, TITY
         db 8, 16, 16, 0, 0, G_APERTE, P_APERTE
-wd_n1:  dw 36, 50
-        db 2, 16, 16, 0, 0, G_RYU, P_RYU
-wd_n2:  dw 188, 50
-        db 2, 16, 16, 0, 0, G_RYU, P_RYU
-wd_1p:  dw 16, 50
+wd_n1:  dw 30, 80
+        db 2, 16, 16, 0, 0, 0, 0
+wd_n2:  dw 228, 80
+        db 2, 16, 16, 0, 0, 0, 0
+wd_1p:  dw 12, 80
         db 1, 16, 16, 0, 0, G_P1, P_P1
-wd_2p:  dw 224, 50
+wd_2p:  dw 230, 80
         db 1, 16, 16, 0, 0, G_P2, P_P2
-wd_cp:  dw 222, 50
+wd_cp:  dw 226, 80
         db 2, 16, 16, 0, 0, G_CPU, P_CPU
 
 ; ---------------------------------------------------------------- animation
@@ -3045,14 +3239,22 @@ ah_1:   add hl, de
         ld (iy + O_X + 1), h
         ret
 bigfire:
-        ld iy, (shot)
-        ld bc, 5 * 256 + FX_RAJADA
-        jr fi_1
+        ld de, 10
+        ld b, 5
+        jr fi_0
 fire:   ld iy, (shot)
         ld a, (iy + O_ON)
         or a
         ret nz
-        ld bc, 1 * 256 + FX_VOO
+        ld de, 9
+        ld b, 1
+fi_0:   push de                         ; each one has his own
+        ld a, (ix + O_WHO)
+        call who_at
+        pop de
+        add hl, de
+        ld c, (hl)
+        ld iy, (shot)
 fi_1:   ld (iy + O_ON), 1
         ld (iy + O_BHITS), b
         ld (iy + O_BWAIT), 0
@@ -3237,12 +3439,21 @@ reset:  ld hl, objs
         call dress
         call hudinit
         ld a, (who1)                    ; their names
-        ld hl, satbuf + 11 * 8 + 5
+        ld de, satbuf + 11 * 8
+        ld c, 0
         call hname
         ld a, (who2)
-        ld hl, satbuf + 13 * 8 + 5
+        ld de, satbuf + 15 * 8
+        ld c, 1
         call hname
-        ld a, CAM_MAX / 2
+        ld hl, (stx1)
+        ld (f1 + O_X), hl
+        ld hl, (stx2)
+        ld (f2 + O_X), hl
+        xor a
+        ld (farn), a
+        ld a, (stcam)
+        srl a
         ld (cam), a
         ld (camn), a
         ld a, 0xFF
@@ -3339,12 +3550,26 @@ champion:
 logic:  ld hl, fart
         dec (hl)
         jr nz, lg_1
-        ld (hl), FARRATE
+        ld a, (strate)
+        ld (hl), a
         ld a, (farn)
         inc a
-        cp NFAR
-        jr c, lg_0
+        ld hl, stnf
+        cp (hl)
+        jr c, lg_a
         xor a
+lg_a:   ld b, a
+        ld a, (stkind)                  ; a flat stage moves when all its pictures are here
+        or a
+        jr z, lg_b
+        push bc
+        ld a, (stseg)
+        ld c, a
+        call left
+        pop bc
+        jr z, lg_b
+        ld b, 0
+lg_b:   ld a, b
 lg_0:   ld (farn), a
 lg_1:   ld a, (champt)
         or a
@@ -3523,7 +3748,9 @@ camera: ld hl, (f1 + O_X)
         sbc hl, de
         jr nc, cm_2
         ld hl, 0
-cm_2:   ld de, CAM_MAX
+cm_2:   ld a, (stcam)
+        ld e, a
+        ld d, 0
         push hl
         or a
         sbc hl, de

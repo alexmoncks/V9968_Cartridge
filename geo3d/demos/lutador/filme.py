@@ -12,7 +12,6 @@ SHEET = dict(capcom=6, noite1=6, noite2=6, raio=7, rosa=7)          # the bank o
 PLANE = {None: (8, 0x3F, 2), "rosa": (8, 0x3F, 3), "alfa": (8, 0x7F, 3), "noite": (9, 0x1F, 2), "faixas": (9, 0x3F, 2), "golpe": (9, 0x5F, 2), "final": (9, 0x7F, 2)}   # bank, R#2, R#25
 PAGE = {"rosa": (8, 0), "alfa": (8, 2), "noite": (9, 0), "faixas": (9, 1), "golpe": (9, 2), "final": (9, 3)}; BLACKS = ((8, 1), (8, 3))
 SOUND = 39.6                                                        # where its music ends, in seconds
-SLACK = 6                                                           # pages that still fit in the time before the first fight
 END = 200                                                           # blanks the title waits inside the script, music going on
 
 
@@ -100,11 +99,11 @@ def build(o, V, base, cols, final):
         at = 2 * (START[n] - FIRST)
         while t < at: rec(dict(plane=None, pal=lastpal, draw=[]), 6 if n in ("noite1", "luta1", "noite2", "luta2") else 7); t += 1
         if n == "noite1": com(2)
-        if n == "raio": com(1, 3, 0)
-        if n == "rosa": com(1, 4, 0)
-        if isinstance(st, int): com(1, 2, 0); com(3, "luta1 luta2".split().index(n), st & 255, st >> 8); t += st; cur = None; lastpal = 0; continue
+        if n == "raio": com(1, 6, 0)
+        if n == "rosa": com(1, 7, 0)
+        if isinstance(st, int): com(1, 3 if n == "luta1" else 5, 0); com(3, "luta1 luta2".split().index(n), st & 255, st >> 8); t += st; cur = None; lastpal = 0; continue
         for i, d in enumerate(st):
-            if n == "capcom" and i == 21: com(1, 2, SLACK)
+            if n == "capcom" and i == 21: com(1, 3, 0)
             rec(d, SHEET[n]); t += 1; lastpal = d["pal"]
     for i in range(END): rec(dict(plane="final", pal=len(pals) - 1, draw=[]), 7); t += 1
     com(4); banks = [b""]
@@ -126,11 +125,20 @@ def fixpal(bank, first):
 KEYS = dict(e=(0, 1), d=(0, 2), c=(0, 4), b=(0, 8), soco=(1, 1), chute=(1, 2), soco_forte=(1, 4), chute_forte=(1, 8), hadouken=(1, 16), shoryuken=(1, 32), tatsumaki=(1, 64), super=(1, 128))
 
 
-def demos(cfg, names, org, who):
-    """[demo] lines: 'luta1: ryu ken 0; 0 - e; 30 - e+c ...' = who, who, stage; then blank, keys of one, keys of the other."""
+def moves(cfg):
+    """The animations each fighter of the [demo] lines may show: their poses load first."""
+    o = {}
+    for v in cfg.values():
+        head, *ev = [x.split() for x in v.split(";")]
+        for i in (0, 1): k = set(w for e in ev for w in e[1 + i].split("+")); o.setdefault(head[i], set("parado frente tras abaixar levantar pulo mortal dano queda defesa defesa_baixa bloqueio bloqueio_baixo".split())).update((k & set(KEYS) - set("edcb")) | ({"rasteira", "soco_baixo"} if "b" in k and k & {"soco", "chute"} else set()))
+    return o
+
+
+def demos(cfg, names, org, who, where):
+    """[demo] lines: 'luta1: ryu ken patio; 0 - e; 30 - e+c ...' = who, who, stage; then blank, keys of one, keys of the other."""
     ptr = b""; body = b""; L = ("luta1", "luta2")
     for n in L:
-        head, *ev = [x.split() for x in cfg.get(n, "ryu ken 0").split(";")]; ptr += (org + 2 * len(L) + len(body)).to_bytes(2, "little"); body += bytes([who[head[0]], who[head[1]], int(head[2])])
+        head, *ev = [x.split() for x in cfg.get(n, "ryu ken patio").split(";")]; ptr += (org + 2 * len(L) + len(body)).to_bytes(2, "little"); body += bytes([who.get(head[0], 0), who.get(head[1], 1), where.get(head[2], 0)])
         for t, *k in ev:
             body += bytes([int(t)])
             for one in k:

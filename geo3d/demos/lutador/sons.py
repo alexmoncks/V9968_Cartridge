@@ -78,7 +78,7 @@ def header(start, length, loop):
     e = (0x10000 - length) & 0xFFFF; return bytes([start >> 16 & 63, start >> 8 & 255, start & 255, loop >> 8, loop & 255, e >> 8, e & 255, 0, 0xF0, 0, 0xFF, 0])
 
 
-def build(cfg, base, names, log=print, film=None):
+def build(cfg, base, names, log=print, film=None, who=("ryu", "ken")):
     """cfg: the [sons] lines. -> dict: music (bytes), image (OPL4 RAM), tables, or None without files."""
     files = {k: os.path.join(base, cfg[k].split()[0]) for k in ("musica", "vozes", "efeitos", "narrador") if k in cfg}; ok = {k for k, f in files.items() if os.path.exists(f)}
     if not ok: return None
@@ -105,7 +105,7 @@ def build(cfg, base, names, log=print, film=None):
     for k, f, a, b in L:
         if k in want:                                              # 4 bits, the PSG's volumes are logarithmic
             y = shape(read(f, PSGRATE, a, b), 1, PSGRATE); y = np.tanh(y * 2.2) / np.tanh(2.2); lev = np.array([0] + [2 ** ((i - 15) / 2) for i in range(1, 16)]); z = np.clip((y + 1) / 2, 0, 1); n = np.abs(z[:, None] - lev[None]).argmin(1).astype("u1"); n = n[:len(n) & ~1]; psg[k] = (n[0::2] << 4 | n[1::2]).tobytes()
-    fx = bytes(idx.get(n, 0xFF) for n in EFFECTS); voz = b"".join(bytes(idx.get(f"{w}.{n}", 0xFF) for n in names) for w in ("ryu", "ken")); ptr = b""; pb = b""
+    fx = bytes(idx.get(n, 0xFF) for n in EFFECTS); voz = b"".join(bytes(idx.get(f"{w}.{n}", 0xFF) for n in names) for w in who); ptr = b""; pb = b""
     for k in ["ryu.super", "ryu.derrota", "ken.super", "ken.derrota"] + ["n." + n for n in SAY]:
         d = psg.get(k, b""); ptr += len(pb).to_bytes(2, "little") + len(d).to_bytes(2, "little"); pb += d
     log(f"som: música de {ni * CHUNK / RATE:.1f} + {nl * CHUNK / RATE:.1f} s em ciclo, {len(idx)} amostras; OPL4: {big["size"] / 1024:.0f} KB a {big["rate"]:.0f} Hz ou {small["size"] / 1024:.0f} KB a {small["rate"]:.0f} Hz; {len(pb) / 1024:.0f} KB de voz para o PSG")

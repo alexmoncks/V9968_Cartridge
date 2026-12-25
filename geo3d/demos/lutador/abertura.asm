@@ -33,7 +33,7 @@ left:   ld b, 0
         ld l, c
         add hl, hl
         add hl, hl
-        ld bc, T_SEG
+        ld bc, segs
         add hl, bc
         ld a, (hl)
         sub e
@@ -50,17 +50,30 @@ lchunk: ld hl, (lpos)
         inc hl
         ld a, (hl)
         inc hl
-        ld h, (hl)
+        ld b, (hl)
+        inc hl
+        ld c, (hl)                      ; the slot's bank << 4, for a stage
+        ld h, b
         ld l, a
         ld d, 0
         add hl, de
         add hl, de
         add hl, de
         ld de, lbank
+        push bc
         ldi
         ldi
         ldi
+        pop bc
         pop de
+        ld hl, lbank + 2
+        ld a, (hl)
+        add a, c
+        ld (hl), a
+        dec hl
+        ld a, (hl)
+        inc a
+        jr z, xlc_c
         ld a, (lseg)
         ld (lopen), a
         ld c, a
@@ -89,6 +102,7 @@ xlc_2:  ld a, (lbank + 2)
         out (VDP_CTRL), a
         ei
         ld a, (lbank + 1)               ; ASCII16-X: bits 8 to 11 of the bank in the address
+        and 0x0F
         or 0x70
         ld d, a
         ld e, 0
@@ -109,10 +123,212 @@ xlc_3:  call o128
         ld a, h                         ; C000h, the end of the page, is 0
         and 0x3F
         ld h, a
-        ld (lpos), hl
+        cp 0x14
+        jr c, xlc_5
+        ld a, (lbank + 1)               ; bit 7: the last 20 lines of a picture, the rest is empty
+        rlca
+        jr nc, xlc_5
+        ld hl, 0
+xlc_5:  ld (lpos), hl
         ld a, 1
         or a
         ret
+; a page that is the same as in the stage's first picture (bank C >> 4): the VDP copies it
+xlc_c:  ld a, (qn)
+        or a
+        jr nz, xlc_w
+        in a, (VDP_CTRL)
+        rrca
+        jr c, xlc_w
+        ld a, (lseg)
+        ld e, a
+        ld d, 0
+        ld hl, lidx
+        add hl, de
+        inc (hl)
+        ld hl, queue
+        ld (qr), hl
+        ld (qw), hl
+        push bc
+        call qnew
+        pop bc
+        ld a, (lbank + 2)
+        ld b, a
+        and 0xF0
+        ld d, a
+        ld a, c
+        rrca
+        rrca
+        rrca
+        rrca
+        and 15
+        or d
+        ld (hl), a                      ; from that bank to this one
+        ld a, b
+        and 7
+        call xlc_r
+        ld a, b
+        and 15
+        call xlc_r
+        inc hl
+        ld (hl), 0                      ; 256 x 64
+        inc hl
+        ld (hl), 1
+        inc hl
+        ld (hl), 64
+        ld b, 3
+xlc_6:  inc hl
+        ld (hl), 0
+        djnz xlc_6
+        inc hl
+        ld (hl), 0xD0                   ; HMMM
+        call pump
+xlc_w:  ld a, 1                         ; (busy: it is for another time)
+        or a
+        ret
+; X = 0, Y = 64 * A to HL + 1
+xlc_r:  inc hl
+        ld (hl), 0
+        inc hl
+        ld (hl), 0
+        inc hl
+        ld d, a
+        rrca
+        rrca
+        and 0xC0
+        ld (hl), a
+        inc hl
+        ld a, d
+        rrca
+        rrca
+        and 3
+        ld (hl), a
+        ret
+
+; ---------------------------------------------------------------- the stages
+; the stage E goes to the slot A (banks 12-13, or 14-15): its part begins again
+toslot: ld d, a
+        ld hl, slots
+        add a, l
+        ld l, a
+        ld a, (hl)
+        cp e
+        ret z
+        ld (hl), e
+        ld a, d
+        add a, a
+        add a, 2
+        ld c, a
+        ld a, (lopen)                   ; (a page of the old one is dropped)
+        cp c
+        jr nz, xts_1
+        ld hl, 0
+        ld (lpos), hl
+xts_1:  xor a
+        ld (ldone), a
+        ld b, a
+        ld hl, lidx
+        add hl, bc
+        ld (hl), a
+        ld a, d
+        rrca
+        rrca
+        rrca
+        add a, 0xC0
+        push af
+        ld a, e
+        call stload
+        push hl
+        ld h, b
+        ld l, c
+        add hl, hl
+        add hl, hl
+        ld de, segs
+        add hl, de
+        ex de, hl
+        pop hl
+        ldi
+        ldi
+        ldi
+        pop af
+        ld (de), a
+        ret
+; HL -> what the stage A has to load; Z: nothing (it is part 9)
+stload: ld l, a
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        ld de, T_STAGE
+        add hl, de
+        ld a, (hl)
+        or a
+        ret
+; the stage under the cursor begins to load
+hurry:  ld a, (stage)
+        call stload
+        ret z
+        ld a, (stage)
+        ld hl, slots
+        cp (hl)
+        ret z
+        inc hl
+        cp (hl)
+        ret z
+        ld e, a
+        xor a
+        jr toslot
+; the stage of the fight: loaded (its first picture at least), its numbers in RAM
+arena:  ld a, (stage)
+        call stload
+        ld a, 9
+        jr z, xar_1
+        call hurry
+        ld a, (stage)
+        ld hl, slots
+        ld de, 2 * 256 + 12
+        cp (hl)
+        jr z, xar_2
+        ld de, 4 * 256 + 14
+xar_2:  ld a, e
+        ld (stbank), a
+        ld a, d
+        ld (stseg), a
+        ld c, a
+        call spare
+        ld a, c
+        call needb
+        jr xar_3
+xar_1:  call need
+xar_3:  ld a, (stage)
+        add a, STAGEBANK
+        ld (0x7000), a
+        ld hl, 0x8000
+        ld de, stv
+        ld bc, 10
+        ldir
+        ld hl, 0x8200
+        ld de, toff
+        ld bc, 4096
+        ldir
+        ld a, 1
+        ld (0x7000), a
+        ret
+; B = pages of the part C that can wait: of a stage, all but the first picture
+spare:  ld b, 0
+        ld a, c
+        cp 2
+        jr z, xsp_1
+        cp 4
+        ret nz
+xsp_1:  push bc
+        call left
+        ld a, (hl)
+        pop bc
+        sub 8
+        ret c
+        ld b, a
+        ret
+
 ; the part A, all of it; NEEDB: but for the last B pages
 need:   ld b, 0
 needb:  ld c, a
@@ -184,7 +400,30 @@ xbg_0:
         ld a, (hl)                      ; the next strip's line: 128 bytes take 16 lines
         cp 184
         ret nc
-xbg_2:  ld c, 0
+xbg_2:  ld hl, (lpos)
+        ld a, h
+        or l
+        jp nz, lchunk
+        ld c, 0                         ; first what cannot wait
+xbg_4:  push bc
+        call spare
+        ld d, b
+        push de
+        call left
+        pop de
+        pop bc
+        cp d
+        jr z, xbg_5
+        jr nc, xbg_6
+xbg_5:  inc c
+        ld a, c
+        cp NSEG
+        jr c, xbg_4
+        ld c, 0
+        jr xbg_1
+xbg_6:  ld a, c
+        ld (lseg), a
+        jp lchunk
 xbg_1:  ld a, c
         ld (lseg), a
         push bc
@@ -287,6 +526,10 @@ abre:   xor a
         ld a, 1
         call mstart
         endif
+        xor a                           ; the stages of its two fights
+        call xab_1
+        ld a, 1
+        call xab_1
         ld a, SCRBANK
         ld (obank), a
         ld hl, 0x8000
@@ -304,6 +547,26 @@ abre:   xor a
         ld a, (bcount)
         ld (blast), a
         ret
+xab_1:  ld c, a
+        add a, a
+        ld l, a
+        ld h, 0
+        ld de, T_DEMO
+        add hl, de
+        ld a, (hl)
+        inc hl
+        ld h, (hl)
+        ld l, a
+        inc hl
+        inc hl
+        ld a, (hl)
+        ld e, a
+        push de
+        call stload
+        pop de
+        ret z
+        ld a, c
+        jp toslot
 ; a blow or the space bar: the title. NZ: so it is
 skip:   ld a, (pads + 2)
         ld hl, pads + 6
@@ -573,16 +836,19 @@ xrc_l:  ld (lheld), a                   ; parts 0 to n - 1; the last but for so 
         ld b, a
         ld c, 0
 xrl_1:  push bc
-        dec b
-        ld a, c
+        push bc
+        call spare                      ; a stage: the first picture is enough
+        pop de
+        ld a, b
+        or a
+        jr nz, xrl_2
+        dec d
         jr nz, xrl_2
         ld a, (orec + 3)
         ld b, a
-        ld a, c
+xrl_2:  ld a, c
         call needb
-        jr xrl_3
-xrl_2:  call need
-xrl_3:  pop bc
+        pop bc
         inc c
         djnz xrl_1
         ld a, (lheld)

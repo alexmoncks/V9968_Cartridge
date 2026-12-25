@@ -6,9 +6,8 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 W, H, K = 256, 212, 4                                                # drawn 4 times larger, then reduced
-BOX = ((76, 34, 48, 48), (132, 34, 48, 48))                          # the portraits: x, y, w, h (also in luta.asm)
-THUMB = ((12, 74, 72, 60), (92, 74, 72, 60), (172, 74, 72, 60))      # the stages
-STAGES = ("DIA", "TARDE", "NOITE")
+BOX = tuple((34 + 48 * i, 30, 44, 44) for i in range(4))                       # the portraits: x, y, w, h (also in luta.asm)
+THUMB = tuple((8 + 62 * (i % 4), 50 + 72 * (i // 4), 54, 46) for i in range(8))      # the stages
 LIGHT = ((1, 1, 1, 0, 0, 0), (1.12, .74, .56, 24, 2, 8), (.34, .42, .74, 0, 2, 14))   # each stage's light: gains, offsets
 
 
@@ -51,23 +50,23 @@ def title(sheets, full, path, face=(151, 35)):
     _text(im, (128, 201), "MSX  V9968  OPL4      projeto pessoal", 9, (170, 180, 200), w=1); return _out(im)
 
 
-def fighters(sheets, path, face=(9, 9)):
+def fighters(sheets, path, face=(9, 9, 0, 0)):
     im = _back(path, (12, 18, 52), (52, 22, 60)); d = ImageDraw.Draw(im)
     if not (path and os.path.exists(path)):
         for i in range(-14, 15): d.line([(128 * K, 150 * K), ((128 + i * 30) * K, H * K)], fill=(96, 60, 120), width=K)
         for i in range(8): v = 150 + i * i * 1.1 + i; d.line([(0, v * K), (W * K, v * K)], fill=(96, 60, 120), width=K)
     _text(im, (128, 14), "ESCOLHA O LUTADOR", 15, (255, 224, 32))
-    for (x, y, w, h), who, i, c in zip(BOX, ("ryu", "ken"), face, ((30, 70, 130), (130, 50, 20))):
+    for (x, y, w, h), who, i, c in zip(BOX, sheets, face, ((30, 70, 130), (130, 50, 20), (30, 90, 50), (90, 40, 110))):
         c_, m = sheets[who][i][:2]; r = np.nonzero(m.any(1))[0][0]; q = m[r:r + 34]; col = np.nonzero(q[:26].any(0))[0]; mid = (col[0] + col[-1]) // 2; s = 40; p = np.zeros((s, s, 4), "u1"); x0 = max(0, mid - s // 2); cut = np.dstack([c_, m * 255])[max(0, r - 3):][:s, x0:x0 + s]; p[:cut.shape[0], :cut.shape[1]] = cut; p = Image.fromarray(p, "RGBA").resize((w * K, h * K), Image.LANCZOS)
-        if who == "ken": p = p.transpose(Image.FLIP_LEFT_RIGHT)
         b = Image.new("RGB", (w * K, h * K), c); b.paste(p, (0, 0), p); im.paste(b, (x * K, y * K)); d.rectangle([x * K, y * K, (x + w) * K - 1, (y + h) * K - 1], outline=(200, 200, 220), width=K)
     return _out(im)
 
 
-def stages(full, path):
-    im = _back(path, (10, 30, 46), (30, 12, 44)); d = ImageDraw.Draw(im); _text(im, (128, 30), "ESCOLHA A ARENA", 15, (255, 224, 32)); shot = full[:, (full.shape[1] - W) // 2:][:, :W]
-    for i, (x, y, w, h) in enumerate(THUMB):
-        im.paste(Image.fromarray(light(shot, i).astype("u1")).resize((w * K, h * K), Image.LANCZOS), (x * K, y * K)); d.rectangle([x * K, y * K, (x + w) * K - 1, (y + h) * K - 1], outline=(200, 200, 220), width=K); _text(im, (x + w / 2, y + h + 13), STAGES[i], 12, (255, 255, 255))
+def stages(L, path):
+    """L: the name and the whole picture of each stage."""
+    im = _back(path, (10, 30, 46), (30, 12, 44)); d = ImageDraw.Draw(im); _text(im, (128, 22), "ESCOLHA A ARENA", 15, (255, 224, 32))
+    for (x, y, w, h), (t, full) in zip(THUMB, L):
+        shot = full[:, (full.shape[1] - W) // 2:][:, :W]; im.paste(Image.fromarray(shot.clip(0, 255).astype("u1")).resize((w * K, h * K), Image.LANCZOS), (x * K, y * K)); d.rectangle([x * K, y * K, (x + w) * K - 1, (y + h) * K - 1], outline=(200, 200, 220), width=K); _text(im, (x + w / 2, y + h + 9), t, 9, (255, 255, 255))
     return _out(im)
 
 
@@ -75,5 +74,7 @@ def other(cols, who):
     """The second fighter's clothes when both are the same: Ryu's white goes blue, Ken's red goes green."""
     c = cols.astype(float); r, g, b = c.T; o = c.copy()
     if who == "ryu": k = (c.max(1) - c.min(1) < 62) & (c.max(1) > 60); o[k] = c[k] * [.42, .52, .92]
+    elif who == "charlie": k = (g > r * 1.25) & (g > b); y_ = (r > 150) & (b < .55 * r) & (g > .55 * r); o[k] = np.stack([g[k] * .75, g[k] * .5, g[k] * .28], 1); o[y_] = c[y_] * [.45, .75, 1] + [0, 0, 60]
+    elif who == "chunli": k = (b > r * 1.3) & (b > 60); o[k] = np.stack([b[k] * .85, g[k] * .35, b[k] * .3], 1)
     else: k = (r > 90) & (g < .5 * r) & (b < .5 * r); o[k] = np.stack([g[k] * .5, r[k] * .66, r[k] * .42], 1)
     return np.clip(o, 0, 255)
