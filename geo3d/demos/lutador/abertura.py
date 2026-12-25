@@ -21,9 +21,9 @@ def largest(m, n=1, mn=60):
 def resize(v, w, h): return np.array(Image.fromarray(np.asarray(v, "f4")).resize((w, h), Image.BOX))
 
 
-def shrink(c, m, sx=SX):
+def shrink(c, m, sx=SX, thr=.5):
     """Source colours and mask -> smaller colours, mask."""
-    h, w = m.shape; w2, h2 = max(1, round(w * sx)), max(1, round(h * SY)); a = resize(m, w2, h2); return np.clip(np.stack([resize(c[..., k] * m, w2, h2) for k in range(3)], -1) / np.maximum(a, 1e-3)[..., None], 0, 255), a >= .5
+    h, w = m.shape; w2, h2 = max(1, round(w * sx)), max(1, round(h * SY)); a = resize(m, w2, h2); return np.clip(np.stack([resize(c[..., k] * m, w2, h2) for k in range(3)], -1) / np.maximum(a, 1e-3)[..., None], 0, 255), a >= thr
 
 
 def small(c, sx=SX): h, w = c.shape[:2]; return np.stack([resize(c[..., k], round(w * sx), round(h * SY)) for k in range(3)], -1)
@@ -41,6 +41,12 @@ class Cut:
         m = ((r > b + 12) & (t > 70)) | ((b - r < 34) & (b - g < 34) & (t > 105)) | ((r > 62) & (g > 62) & (b - r < 74) & (y > 80)) | ((y > 92) & (b < 74) & (r > 9) & (g > 9) & (b - r < 48)); m[:, round(s.pR(i)) + 6:] = False; m = largest(m, 5, 120); q = nd.binary_closing(m, iterations=2) & ~((b > 70) & (r < 12) & (g < 14)); return largest(m | q, 3, 200)
     def band(s, i, top):
         f = s.f(i); m = ~((f[..., 2] > 150) & (f[..., 2] > f[..., 0] + 45)); m[95:129] = False; m[slice(95, None) if top else slice(0, 129)] = False; return nd.binary_fill_holes(largest(m, 3, 150))
+
+
+def against(a, i, pan, ys, lim, keep, reach):
+    """What differs from a background that repeats (its place is found), joined to what is surely the figure."""
+    f = a[i][ys].astype(float); P = np.concatenate([pan, pan, pan], 1); D = [np.abs(f - P[:, o:o + 384]).sum(-1) for o in range(256)]; d = D[int(np.argmin([np.median(np.minimum(v, 90)) + np.minimum(v, 90).mean() for v in D]))]
+    m = np.zeros((224, 384), bool); m[ys] = d > lim; m |= keep; l, k = nd.label(m, np.ones((3, 3))); near = np.unique(l[nd.binary_dilation(keep, iterations=reach)]); s = nd.sum(m, l, range(1, k + 1)); return keep | np.isin(l, [n for n in near if n and s[n - 1] >= 12])
 
 
 def pose(a, i, m, p, x0, x1, y0, y1):
@@ -79,6 +85,7 @@ def states(L, k):
 
 # ---------------------------------------------------------------- the opening, scene by scene
 ALPHA = {1053: (-208, 97), 1054: (-153, 77), 1055: (-112, 56), 1056: (-74, 37), 1057: (-40, 20), 1058: (-9, 5), 1059: (18, -9), 1060: (41, -20), 1061: (61, -30), 1062: (78, -39), 1063: (91, -45), 1064: (101, -50), 1065: (107, -53), 1066: (110, -55), 1067: (109, -54), 1068: (104, -52), 1069: (96, -48), 1070: (85, -42), 1071: (70, -35), 1072: (52, -26), 1073: (24, -15), 1074: (5, -2), 1075: (0, 0)}   # where the plate is, from its last place (measured); the other logo mirrors it
+KEN16 = (470, [0, -2, -5, -6, -11, -12, -14, -12, -8, -5, -3, -2, 0, 1, 1, 1]); RYU16 = (660, [0, -3, -4, -9, -10, -12, -10, -6, -3, -1, 0, 2, 3, 3, 3, 2])   # the swing: a frame, and the heights from there on
 UTIL, WHITE, BLACK = 0, 1, 2                                         # palette set 0: plain colours for bars and veils
 
 
@@ -97,29 +104,43 @@ class Opening:
 
     def bitmap(s, img, cols, base): return (base + conv.near(img.reshape(-1, 3), cols).reshape(img.shape[:2])).astype("u1")
 
-    def small(s, i, box, mask):
-        x0, x1, y0, y1 = box; return shrink(s.a[i][y0:y1, x0:x1].astype(float), mask(i)[y0:y1, x0:x1])
+    def small(s, i, box, mask, thr=.5):
+        x0, x1, y0, y1 = box; return shrink(s.a[i][y0:y1, x0:x1].astype(float), mask(i)[y0:y1, x0:x1], SX, thr)
 
     def make(s):
         a, c = s.a, s.c; X = lambda v: v * SX; Y = lambda v: v * SY; w5 = np.full(3, 255.); util = np.array([[0, 0, 0], [255, 255, 255], [0, 0, 0]] + [[0, 0, 0]] * 13, float)
         def warm(i): f = c.f(i); m = (f[..., 0] >= f[..., 2] - 6) & (f.sum(-1) > 40); return m | nd.binary_dilation((f[..., 0] > 105) & (f[..., 1] > 105), iterations=5)
-        def person(i): f = c.f(i); r, g, b = f[..., 0], f[..., 1], f[..., 2]; return largest(((r > b + 12) & (r > 60)) | ((b - r < 40) & (r > 60) & (r + g > 110)), 3, 40)
+        def person(i): f = c.f(i); r, g, b = f[..., 0], f[..., 1], f[..., 2]; return largest(((r > b + 12) & (r > 60)) | ((r > 34) & (g > 38) & (b - r < 95)), 6, 10)
+        # ---- the night and the speed lines: 256 dots that repeat, not reduced across
+        n, _ = panorama(a, range(459, 495), 6, slice(32, 166), 256, warm, 501, wrap=256); sky = n; n = small(n, 1); f1, _ = panorama(a, range(808, 866), -32, slice(0, 95), 256, lambda i: c.band(i, 1), 808, wrap=256); f2, _ = panorama(a, range(808, 866), 32, slice(129, 224), 256, lambda i: c.band(i, 0), 808, wrap=256)
+        def join(u, v, n=16): k = np.linspace(0, 1, n)[None, :, None]; return np.concatenate([u[:, :-n], u[:, -n:] * (1 - k) + v[:, :n] * k, v[:, n:]], 1)
+        old = {}                                                     # sharper masks, against those backgrounds: thin ribbons too
+        def finer(f, pan, ys, lim, reach):
+            def g(i, *t):
+                q = (f, i, t)
+                if q not in old: keep = f(i, *t); old[q] = nd.binary_fill_holes(against(a, i, pan(t), ys(t), lim, keep, reach)) if pan(t) is not None else keep
+                return old[q]
+            return g
+        band = finer(c.band, lambda t: f1 if t[0] else f2, lambda t: slice(0, 95) if t[0] else slice(129, 224), 90, 5); ryu_ = finer(c.ryu, lambda t: sky, lambda t: slice(32, 166), 84, 4); ken_ = finer(c.ken, lambda t: sky, lambda t: slice(32, 166), 84, 3)
+        def ryu_c(i): m = ryu_(i).copy(); m[:, round(c.pR(i)) + 6:] = False; return m
+        def ken_c(i): m = ken_(i).copy(); m[:, :max(0, round(c.pK(i)) - 4)] = False; return m
         # ---- figures
-        def ken(i): p, q = pose(a, 474, c.ken(474), c.pK(474), -2, 222, 32, 192), pose(a, i, c.ken(i), c.pK(i), -2, 222, 32, 192); q[0][:, :50] = p[0][:, :50]; q[1][:, :50] = p[1][:, :50]; return q
-        K = s.group("ken", [ken(i) for i in (485, 487, 489, 491, 493, 495)]); R = s.group("ryu", [pose(a, i, c.ryu(i), c.pR(i), -232, 8, 32, 192) for i in (651, 653, 655, 657, 659)])
-        r_ = s.group("ryuzinho", [s.small(i, (int(48 + 2.5 * (i - 460)) - 6, int(48 + 2.5 * (i - 460)) + 74, 118, 192), person) for i in (460, 463, 466, 469)]); k_ = s.group("kenzinho", [s.small(i, (int(253 + 2.5 * (i - 653)) - 28, int(253 + 2.5 * (i - 653)) + 52, 118, 192), person) for i in (653, 656, 660, 664)])
+        # the big ones swing 15 dots in 16 frames, and everything on them repeats with it: a pose is one side from a
+        # frame where it is clear, and the other from the same moment a cycle or two away
+        def two(i, k, mask, p, x0, x1, cut):
+            q, l = pose(a, i, mask(i), p(i), x0, x1, 32, 192), pose(a, k, mask(k), p(k), x0, x1, 32, 192); q[0][:, :cut] = l[0][:, :cut]; q[1][:, :cut] = l[1][:, :cut]; return tuple(np.concatenate([v] + [v[-1:]] * 6) for v in q)      # (6 lines more, for the moves between poses)
+        K = s.group("ken", [two(i, i - 16 if i < 498 else i - 32, ken_c, c.pK, -2, 222, 52) for i in range(486, 502, 2)]); R = s.group("ryu", [two(i, i - 16, ryu_c, c.pR, -232, 8, 100) for i in range(648, 664, 2)])
+        r_ = s.group("ryuzinho", [s.small(i, (int(63 + 3 * (i - 466)) - 8, int(63 + 3 * (i - 466)) + 72, 112, 192), person, .32) for i in range(460, 476, 2)]); k_ = s.group("kenzinho", [s.small(i, (int(270.5 + 3 * (i - 660)) - 30, int(270.5 + 3 * (i - 660)) + 50, 112, 192), person, .4) for i in range(655, 671, 2)])
         moon = s.group("lua", [s.small(490, (58, 100, 70, 96), lambda i: (c.f(i)[..., 0] > 105) & (c.f(i)[..., 1] > 105))])
-        T = s.group("ryu2", [pose(a, i, c.band(i, 1), c.pT(i), -186, 54, 0, 95) for i in (846, 850, 854, 858, 862)]); U = s.group("ken2", [pose(a, i, c.band(i, 0), c.pU(i), -20, 172, 129, 224) for i in (843, 847, 851, 855, 859)])
-        T2 = s.group("carga1", [pose(a, i, c.band(i, 1), c.pT(i), -132, 30, 0, 95) for i in (888, 889, 890, 891)]); U2 = s.group("carga2", [pose(a, i, c.band(i, 0), c.pU(i), -30, 162, 129, 224) for i in (888, 889, 890, 891)])
+        T = s.group("ryu2", [pose(a, i, band(i, 1), c.pT(i), -186, 54, 0, 95) for i in range(844, 868, 4)]); U = s.group("ken2", [pose(a, i, band(i, 0), c.pU(i), -20, 172, 129, 224) for i in range(843, 864, 3)])
+        T2 = s.group("carga1", [pose(a, i, band(i, 1), c.pT(i), -132, 30, 0, 95) for i in (888, 889, 890, 891)]); U2 = s.group("carga2", [pose(a, i, band(i, 0), c.pU(i), -30, 162, 129, 224) for i in (888, 889, 890, 891)])
         beam = lambda i: s.c.f(i).min(-1) > 176
         def fire(i, top):
-            m = c.band(i, top); m2 = m & ~beam(i); m2[:, (232 if top else None):(None if top else 152)] = False; b_ = (0, 232, 0, 95) if top else (152, 384, 129, 224); return s.small(i, b_, lambda i: largest(m2, 6, 60))
+            m = band(i, top); m2 = m & ~beam(i); m2[:, (232 if top else None):(None if top else 152)] = False; b_ = (0, 232, 0, 95) if top else (152, 384, 129, 224); return s.small(i, b_, lambda i: largest(m2, 6, 60))
         F1 = s.group("fogo1", [fire(918, 1)]); F2 = s.group("fogo2", [fire(918, 0)])
         def ray(i): m = beam(i); m[95:] = False; m[:, :200] = False; m[:14] = False; m[84:] = False; return nd.binary_fill_holes(largest(m, 2, 200))
         ball = s.group("raio", [s.small(918, (206, 286, 16, 80), ray), s.small(920, (206, 366, 16, 80), ray)]); cap = s.group("capcom", [s.small(400, (118, 262, 102, 132), lambda i: s.a[i].max(-1) > 40)])
-        # ---- the night and the speed lines: 256 dots that repeat, not reduced across
-        n, _ = panorama(a, range(459, 495), 6, slice(32, 166), 256, warm, 501, wrap=256); n = small(n, 1); f1, _ = panorama(a, range(808, 866), -32, slice(0, 95), 256, lambda i: c.band(i, 1), 808, wrap=256); f2, _ = panorama(a, range(808, 866), 32, slice(129, 224), 256, lambda i: c.band(i, 0), 808, wrap=256)
-        sea = small(np.concatenate([a[671][166:192, 112:384], ], 1).astype(float), 1)[:, :256 + 16]; k = np.linspace(0, 1, 16)[None, :, None]; sea = np.concatenate([sea[:, 256:] * (1 - k) + sea[:, :16] * k, sea[:, 16:256]], 1); z = (sea[..., 0] > sea[..., 2] - 6) | (sea[..., 0] > 60); j = nd.distance_transform_edt(z, return_distances=False, return_indices=True); sea = sea[j[0], j[1]]
+        sea = small(join(a[671][166:192, 112:280].astype(float), a[462][166:192, 112:232].astype(float)), 1); k = np.linspace(0, 1, 16)[None, :, None]; sea = np.concatenate([sea[:, 256:272] * (1 - k) + sea[:, :16] * k, sea[:, 16:256]], 1); z = (sea[..., 0] > sea[..., 2] - 6) | (sea[..., 0] > 60); j = nd.distance_transform_edt(z, return_distances=False, return_indices=True); sea = sea[j[0], j[1]]
         p1, p2 = small(f1, 1), small(f2, 1); q1 = conv.kmeans(np.concatenate([n.reshape(-1, 3), sea.reshape(-1, 3)]).round().astype("u1"), 40); q2 = conv.kmeans(np.concatenate([p1.reshape(-1, 3), p2.reshape(-1, 3)]).round().astype("u1"), 40)
         N = np.full((H, 256), BLACK, "u1"); y0 = round(Y(32)); N[y0:y0 + len(n)] = s.bitmap(n, q1, 176); ys = y0 + len(n); N[ys:ys + len(sea)] = s.bitmap(sea, q1, 176); s.sea = ys; S_ = np.full((H, 256), BLACK, "u1"); S_[:len(p1)] = s.bitmap(p1, q2, 216); yb = round(Y(129)); S_[yb:yb + len(p2)] = s.bitmap(p2, q2, 216)[:H - yb]; s.planes["noite"] = N; s.planes["faixas"] = S_
         order = ["ken", "ryu", "ryuzinho", "kenzinho", "lua", "ryu2", "ken2", "carga1", "carga2", "raio"]; P = np.zeros((256, 3)); P[:16] = util; P[176:176 + len(q1)] = q1; P[216:216 + len(q2)] = q2; s.no = {}
@@ -150,20 +171,22 @@ class Opening:
         s.final = small(a[1092].astype(float))
         # ---- the script, a step a blank (two a frame of the video)
         D = lambda ids, k, x, y, m, st=None, veil=0: (ids[k % len(ids)], round(X(x)) + s.org[ids[k % len(ids)]][0], round(Y(y)) + s.org[ids[k % len(ids)]][1], s.no[m] if st is None else st, 0, veil); veil = lambda lv, col=WHITE: ("bar", 0, 0, 256, H, col, lv)
+        k16 = lambda i, i0: int((i - i0) % 16 // 2); bar_ = ("bar", 0, round(Y(192)), 256, H - round(Y(192)), BLACK, 0)
+        def sway(t, i, i0): f = lambda x: float(np.interp((x - t[0]) % 16, range(17), t[1] + t[1][:1])); return f(i) - f(i0 + ((i - i0) % 16 // 2) * 2)      # what the pose does not show yet
         st = []; f_ = lambda v, n: cf[min(3, v // 5)] if v < 20 else cf[max(0, (n - 1 - v) // 4)] if v > n - 16 else cf[3]
         for v in range(196): st.append(dict(plane=None, pal=f_(v, 196), draw=[D(cap, 0, 118, 102, "capcom")]))
         s.scenes.append(("capcom", st)); st = []
-        for v in range(88): i = 458 + v / 2; st.append(dict(plane="noite", scroll=[(0, -2 * v), (s.sea, round(1.1 * v))], pal=base, draw=[D(K, v // 4, c.pK(i) - 2, 32, "ken"), D(r_, v // 6, 42 + 2.5 * (i - 460), 118, "ryuzinho"), D(moon, 0, 58 + 6 * (i - 490), 70, "lua")]))
+        for v in range(88): i = 458 + v / 2; st.append(dict(plane="noite", scroll=[(0, -2 * v), (s.sea, round(1.1 * v))], pal=base, draw=[bar_, D(K, k16(i, 486), c.pK(i) - 2, 32 + sway(KEN16, i, 486), "ken"), D(r_, k16(i, 460), 55 + 3 * (i - 466), 112, "ryuzinho"), D(moon, 0, 58 + 6 * (i - 490), 70, "lua")]))
         s.scenes.append(("noite1", st)); s.scenes.append(("luta1", 242)); st = []
-        for v in range(88): i = 631 + v / 2; st.append(dict(plane="noite", scroll=[(0, -2 * v - 90), (s.sea, round(1.1 * v) + 60)], pal=base, draw=[D(R, v // 4, c.pR(i) - 232, 32, "ryu"), D(k_, v // 6, 225 + 2.5 * (i - 653), 118, "kenzinho")]))
+        for v in range(88): i = 631 + v / 2; st.append(dict(plane="noite", scroll=[(0, -2 * v - 90), (s.sea, round(1.1 * v) + 60)], pal=base, draw=[bar_, D(R, k16(i, 648), c.pR(i) - 232, 32 + sway(RYU16, i, 648), "ryu"), D(k_, k16(i, 655), 240.5 + 3 * (i - 660), 112, "kenzinho")]))
         s.scenes.append(("noite2", st)); s.scenes.append(("luta2", 240)); st = []
         for v in range(252):
             i = 805 + v / 2; o = 16 * v; d = dict(plane="faixas", scroll=[(0, o), (104, -o)], pal=base)
-            if i < 869: d["draw"] = [D(T, v // 8, c.pT(i) - 114 + 114 - 186, 0, "ryu2"), D(U, v // 8, c.pU(i) - 20, 129, "ken2")]
+            if i < 869: d["draw"] = [D(T, int((i - 844) // 4), c.pT(i) - 186, 0, "ryu2"), D(U, int((i - 843) // 3), c.pU(i) - 20, 129, "ken2")]
             elif i < 914: d["draw"] = [D(T2, v // 2, c.pT(i) - 132, 0, "carga1"), D(U2, v // 2, c.pU(i) - 30, 129, "carga2")]
             elif i < 918: d.update(pal=fr, draw=[D(T2, 0, c.pT(i) - 132, 0, "carga1", 6), D(U2, 0, c.pU(i) - 30, 129, "carga2", 6)])
             else:
-                e = max(0, i - 918); b = 0 if i < 920 else 1; bx = (206 if b == 0 else 206 + min(40, 16 * max(0, e - 2))); yb_ = 129; d["pal"] = fr if i < 921 else wh[min(4, int((i - 921) // 1.6))]
+                e = max(0, i - 918); b = 0 if i < 920 else 1; bx = 204; yb_ = 129; d["pal"] = fr if i < 919.5 else wh[min(4, int((i - 919.5) // 1.5))]
                 pw = X(80 if b == 0 else 160); d["draw"] = [D(F1, 0, 0, 0, "fogo1"), D(F2, 0, 152, 129, "fogo2"), D(ball, b, bx, 16, "raio"), (ball[b], round(W - X(bx) - s.org[ball[b]][0] - s.pieces[ball[b]][1].shape[1]), round(Y(16 + yb_)) + s.org[ball[b]][1], s.no["raio"], 1, 0)]
             st.append(d)
         s.scenes.append(("raio", st)); st = []; sl = lambda i: float(np.interp(i, (931, 936, 942, 948, 951, 954, 957, 960), (150, 115, 80, 48, 32, 18, 6, 0)))
