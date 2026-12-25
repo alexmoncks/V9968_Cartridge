@@ -164,7 +164,8 @@ um registro VGM de uma placa com QSound para cada lutador; os arquivos ficam só
 | Medido | |
 |---|---|
 | quatro temas | 604 KB de instrumentos e 192 KB de notas; a gravação de um só ocupa 1,3 MB |
-| emulador × QSound calculado do mesmo registro, 26 s de cada | timbre 1,00; notas 0,99; ritmo 0,90 a 0,97 (correlações); 1,3 a 1,7 dB de diferença média |
+| emulador × QSound calculado do mesmo registro, músicas inteiras | timbre 0,99; notas 0,98; ritmo 0,86 a 0,93 (correlações); 2,3 a 2,4 dB de diferença média |
+| emulador × o que `musicas.py` prevê | timbre 1,00; notas 1,00; ritmo 0,94 a 0,98; 1,0 a 1,3 dB |
 | volta do tema, a 3,58 e a 5,37 MHz | contínua, sem deriva |
 | quadros atrasados, Charlie × Chun-Li, 1200 quadros a 3,58 MHz | 1 no coliseu; 7 na festa, enquanto a animação carrega; no pátio cerca de 45, como antes dos temas |
 
