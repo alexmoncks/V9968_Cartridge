@@ -215,6 +215,7 @@ dpx:    equ 0xC1BF                      ; 2: x,
 dpy:    equ 0xC1C1                      ; 2: y,
 dmw:    equ 0xC1C3                      ; width - 16
 dcnt:   equ 0xC1C4
+wclo:   equ 0xC1CA                      ; 1: the new clothes' colours wait for the picture that wears them
 mon:    equ 0xC1C5                      ; 1: the ring is playing
 orec:   equ 0xCE00                      ; 256
 segs:   equ 0xCF00                      ; 13 x 4: T_SEG, with the stages of the two slots
@@ -386,6 +387,13 @@ main:   ld a, (ready)                   ; the last picture is on show?
 mn_go:  ld a, (opal)
         or a
         call nz, paleta
+        ld a, (wclo)
+        or a
+        jr z, mn_h
+        xor a
+        ld (wclo), a
+        call dress
+mn_h:
         ld a, (modereq)
         or a
         call nz, change
@@ -2570,6 +2578,12 @@ dr_2b:
         call dr_1
         ld a, PS_KEN * 16
 dr_c:   push af                         ; colours: T_COR + 48 * (2 * C + B)
+        ld a, (wclo)
+        or a
+        jr z, dr_5
+        pop af
+        ret
+dr_5:
         ld a, c
         add a, a
         add a, b
@@ -2816,6 +2830,8 @@ co_3:   ld (de), a
         pop de
         pop ix
 co_4:
+        ld a, 1
+        ld (wclo), a
         call dress
         ld a, SN_GOLPE
         jp sfx

@@ -164,7 +164,7 @@ A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de 
 |---|---|
 | tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis (antes da música) |
 | atrasos | 0 a 2% dos quadros, com música; sem OPL4, mais as paradas da voz no PSG |
-| tela real × modelo (`testar_luta.py`) | 156 telas, com e sem OPL4, nas oito arenas e com os quatro lutadores, nenhum ponto diferente |
+| tela real × modelo (`testar_luta.py`) | 186 telas, com e sem OPL4, nas oito arenas e com os quatro lutadores: 185 iguais e uma com 13 pontos de uma linha do chão fora do lugar, por uma troca de rolagem que atrasou |
 
 O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
 pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no

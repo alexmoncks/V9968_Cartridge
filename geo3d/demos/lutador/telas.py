@@ -74,7 +74,7 @@ def other(cols, who):
     """The second fighter's clothes when both are the same: Ryu's white goes blue, Ken's red goes green."""
     c = cols.astype(float); r, g, b = c.T; o = c.copy()
     if who == "ryu": k = (c.max(1) - c.min(1) < 62) & (c.max(1) > 60); o[k] = c[k] * [.42, .52, .92]
-    elif who == "charlie": k = (g > r * 1.25) & (g > b); y_ = (r > 150) & (b < .55 * r) & (g > .55 * r); o[k] = np.stack([g[k] * .75, g[k] * .5, g[k] * .28], 1); o[y_] = c[y_] * [.45, .75, 1] + [0, 0, 60]
+    elif who == "charlie": k = (g > r * 1.25) & (g > b); y_ = (r > 150) & (b < .4 * r) & (g > .5 * r); o[k] = np.stack([g[k] * .75, g[k] * .5, g[k] * .28], 1); o[y_] = c[y_] * [.45, .75, 1] + [0, 0, 60]
     elif who == "chunli": k = (b > r * 1.3) & (b > 60); o[k] = np.stack([b[k] * .85, g[k] * .35, b[k] * .3], 1)
     else: k = (r > 90) & (g < .5 * r) & (b < .5 * r); o[k] = np.stack([g[k] * .5, r[k] * .66, r[k] * .42], 1)
     return np.clip(o, 0, 255)
