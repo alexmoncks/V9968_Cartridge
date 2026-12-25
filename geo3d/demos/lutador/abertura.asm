@@ -110,10 +110,9 @@ xlc_2:  ld a, (lbank + 2)
         ld (de), a
         set 7, h
         ld c, VDP_DATA
-        ld a, (lwait)
+        ld a, (lwait)                   ; so many times 128 more
         or a
         jr z, xlc_3
-        ld a, 15
 xlc_4:  call o128
         dec a
         jr nz, xlc_4
@@ -360,7 +359,7 @@ xnd_2:  ld a, 1
         or e
         ld a, 0
         jr nz, xnd_4
-        inc a
+        ld a, 15
 xnd_4:  ld (lwait), a
         ld a, (lseg)
         call lchunk
@@ -400,30 +399,62 @@ xbg_0:
         ld a, (hl)                      ; the next strip's line: 128 bytes take 16 lines
         cp 184
         ret nc
-xbg_2:  ld hl, (lpos)
-        ld a, h
+xbg_2:  xor a                           ; the menus leave most of the time free: 1 KB
+        ld (lwait), a
+        ld hl, (lpos)
+        ld a, (mode)
+        cp 3
+        jr z, xbg_7
+        jr c, xbg_3
+        ld a, (orec + 14)               ; and so do the scenes with one figure or none
+        cp 2
+        jr nc, xbg_7
+xbg_3:  ld a, h
+        and 3
+        or l
+        jr nz, xbg_7
+        ld a, 7
+        ld (lwait), a
+xbg_7:  ld a, h
         or l
         jp nz, lchunk
-        ld c, 0                         ; first what cannot wait
-xbg_4:  push bc
+        ld hl, bg_o1                    ; first what cannot wait, in the order each moment asks for
+        ld a, (demo)
+        or a
+        jr nz, xbg_4
+        ld hl, bg_o2
+xbg_4:  ld a, (hl)
+        inc hl
+        cp 0xFF
+        jr z, xbg_8
+        push hl
+        ld c, a
+        cp 15
+        jr z, xbg_9
         call spare
         ld d, b
         push de
+        push bc
         call left
-        pop de
         pop bc
+        pop de
+        pop hl
         cp d
-        jr z, xbg_5
-        jr nc, xbg_6
-xbg_5:  inc c
-        ld a, c
-        cp NSEG
+        jr z, xbg_4
         jr c, xbg_4
-        ld c, 0
-        jr xbg_1
-xbg_6:  ld a, c
+        ld a, c
         ld (lseg), a
         jp lchunk
+xbg_9:
+        if OPL
+        call oload
+        endif
+        pop hl
+        if OPL
+        ret nz
+        endif
+        jr xbg_4
+xbg_8:  ld c, 0                         ; then the rest: the animation of the stages
 xbg_1:  ld a, c
         ld (lseg), a
         push bc
@@ -434,19 +465,40 @@ xbg_1:  ld a, c
         ld a, c
         cp NSEG
         jr c, xbg_1
+        ld a, 1                         ; nothing is missing any more
+        ld (ldone), a
+        ret
+bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 9, 0xFF   ; (15: the samples of the OPL4)
+bg_o2:  db 7, 1, 3, 2, 15, 8, 10, 11, 12, 9, 4, 0, 5, 6, 0xFF
         if OPL
 ; the same for the samples of the OPL4: never inside a block of the music, which owns the address
 oload:  ld hl, (oleft)
         ld a, h
         or l
-        jp z, xbg_f
+        ret z
         ld a, (mrem)
         or a
         jr z, xol_0
         call feed
         or 1
         ret
-xol_0:   dec hl
+xol_0:   ld a, (mode)                    ; 128 bytes; 512 where nobody waits for the blank
+        cp 3
+        jr c, xol_3
+        ld a, (blank)
+        or a
+        ld a, 1
+        jr z, xol_4
+xol_3:  ld a, l
+        and 3
+        ld a, 1
+        jr nz, xol_4
+        ld a, 4
+xol_4:  ld (dcnt), a
+        ld e, a
+        ld d, 0
+        or a
+        sbc hl, de
         ld (oleft), hl
         ld c, 2
         ld a, 0x11
@@ -469,7 +521,10 @@ xol_0:   dec hl
         ld (0x7000), a
         ld hl, (oadr)
         ld c, 0x7F
-        call o128
+        ld a, (dcnt)
+xol_5:  call o128
+        dec a
+        jr nz, xol_5
         ld a, 1
         ld (0x7000), a
         bit 6, h
@@ -486,12 +541,17 @@ xol_1:   ld (oadr), hl
         ld l, a
         ld a, (owav + 1)
         ld h, a
+        ld a, (dcnt)
         ld de, 128
-        add hl, de
+        dec a
+        jr z, xol_6
+        ld de, 512
+xol_6:  add hl, de
         ld a, (owav)
-        adc a, 0
+        jr nc, xol_7
+        inc a
         ld (owav), a
-        ld a, h                         ; after the headers (2005FFh) comes the ring
+xol_7:  ld a, h                         ; after the headers (2005FFh) comes the ring
         cp RINGLO >> 8
         jr nz, xol_2
         ld a, l
@@ -512,10 +572,6 @@ needopl: call oload
         ret z
         jr needopl
         endif
-xbg_f:  ld a, 1                         ; nothing is missing any more
-        ld (ldone), a
-        xor a
-        ret
 
 ; ---------------------------------------------------------------- the opening
         if ABERT

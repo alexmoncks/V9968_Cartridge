@@ -130,7 +130,7 @@ def moves(cfg):
     o = {}
     for v in cfg.values():
         head, *ev = [x.split() for x in v.split(";")]
-        for i in (0, 1): k = set(w for e in ev for w in e[1 + i].split("+")); o.setdefault(head[i], set("parado frente tras abaixar levantar pulo mortal dano queda defesa defesa_baixa bloqueio bloqueio_baixo".split())).update((k & set(KEYS) - set("edcb")) | ({"rasteira", "soco_baixo"} if "b" in k and k & {"soco", "chute"} else set()))
+        for i in (0, 1): k = set(w for e in ev for w in e[1 + i].split("+")); o.setdefault(head[i], set("parado frente tras abaixar levantar pulo mortal dano queda defesa defesa_baixa bloqueio bloqueio_baixo vitoria".split())).update((k & set(KEYS) - set("edcb")) | ({"rasteira", "soco_baixo"} if "b" in k and k & {"soco", "chute"} else set()))
     return o
 
 

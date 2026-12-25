@@ -124,7 +124,7 @@ def main():
         A, use, T, cols = F4[w]; early[w] = {s[0] for k in dm.get(w, ()) for s in A[k][0]}
         for i in use: IX[w, i] = np.where(T[i][1], 1 + conv.near(T[i][0].reshape(-1, 3), cols).reshape(T[i][1].shape), 0).astype("u1"); h_, w_ = IX[w, i].shape; assert h_ <= 128 and w_ <= 112, f"{w}, pose {i}: {w_}x{h_}"
     walls = []
-    for L_ in ([(w, i) for w in who4[:2] for i in early[w]], [(w, i) for w in who4[2:] for i in early[w]], [k for k in IX if k[1] not in early[k[0]]]):
+    for L_ in ([(w, i) for w in who4[:2] for i in early[w]], [(w, i) for w in who4[2:] for i in early[w]], *[[(w, i) for i in F4[w][1] if i not in early[w]] for w in who4]):
         walls.append(wall())
         for k in sorted(L_, key=lambda k: (-IX[k].shape[0], k)): pos[k] = place(W16(IX[k]))
     for who in (*who4, "fx"):
@@ -186,15 +186,15 @@ def main():
     q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([b.ljust(0x4000, b"\0") for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
-        ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 128)
-        q.update(OPL=1, NAR=int(au["nar"][0] != 255), IMGBANK=add(ia), IMGBANKB=add(ib), OLEFT=n128(au["big"]["data"]), OLEFTB=n128(au["small"]["data"]), OLEFT128=min(n128(au["small"]["data"]), (0x1F000 - RB) // 128), SFNLO=au["big"]["lo"], SFNHI=au["big"]["hi"], SFNLOB=au["small"]["lo"], SFNHIB=au["small"]["hi"], NWAVE=au["n"], NWAVE128=au["n128"], PCMBANK=add(pad(au["psg"])), NRING=sons.RING, RINGLO=sons.HEAD)
+        ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 512) * 4
+        q.update(OPL=1, NAR=int(au["nar"][0] != 255), IMGBANK=add(ia), IMGBANKB=add(ib), OLEFT=n128(au["big"]["data"]), OLEFTB=n128(au["small"]["data"]), OLEFT128=min(n128(au["small"]["data"]), (0x1F000 - RB) // 512 * 4), SFNLO=au["big"]["lo"], SFNHI=au["big"]["hi"], SFNLOB=au["small"]["lo"], SFNHIB=au["small"]["hi"], NWAVE=au["n"], NWAVE128=au["n128"], PCMBANK=add(pad(au["psg"])), NRING=sons.RING, RINGLO=sons.HEAD)
         for d, ni in ((au["music"], au["ni"]), (au["music2"] or bytes(sons.CHUNK), max(0, len(au["music2"]) // sons.CHUNK - 1))):   # a track: where it begins, and where it goes on
             m0 = add([d[i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(d), PB)]); n = len(d) // sons.CHUNK; at = lambda c, left: bytes([m0 + c // sons.PERBANK]) + (0x8000 + c % sons.PERBANK * sons.CHUNK).to_bytes(2, "little") + bytes([sons.PERBANK - c % sons.PERBANK]) + left.to_bytes(2, "little"); mus += at(0, n) + at(ni, n - ni)
         put("T_MUS", mus)
     assert 2 + len(ab) <= 256, "som e roteiro passam do banco 255"
     live = [k for k in range(256) if V.reshape(256, -1)[k].any()]; inb = lambda *b: [k for k in live if k >> 4 in b]; nine = lambda *n: [k for k in live if k >> 4 in (8, 9) and any((k >> 4, k % 16 // 4) == filme.PAGE[x] for x in n)]
     line = lambda k: (k >> 4) * 2048 + (k & 15) * 128; pose = inb(*POSES); order = lambda n: POSES.index(n // 2048) * 2048 + n % 2048; lim = [order(v) for v in walls] + [1 << 20]; zone = lambda i: [k for k in pose if lim[i] <= order(line(k)) < lim[i + 1]]; one = inb(1)
-    SEGS = [inb(6) + nine("noite"), inb(2) + zone(0) + [k for k in one if k & 8], [], zone(1), [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), zone(2), inb(0) + [k for k in one if not k & 8]]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; same = {}; ent = b""; heads = []
+    SEGS = [inb(6) + nine("noite"), inb(2) + zone(0) + [k for k in one if k & 8], [], zone(1), [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), zone(2), inb(0) + [k for k in one if not k & 8]] + [zone(3 + i) if i < len(who4) - 1 else [] for i in range(3)]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; same = {}; ent = b""; heads = []
     def page(d):
         if d not in same: same[d] = add([d]) | (0 if any(d[5120:]) else 0x8000)
         return same[d]

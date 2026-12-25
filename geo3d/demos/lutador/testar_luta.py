@@ -26,7 +26,7 @@ if {![debug read memory 0xC006]} { if {$n < 14} { k 0 0.04 8 1; after time 0.28 
 set ::throttle on; after time 0.12 "assenta $i $n" }
 proc assenta {i n} { if {![debug read memory 0xC006]} { foto $i [expr {$n+1}]; return }; tira $i; set ::throttle off; k 0.05 0.04 8 1 }
 proc tira {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x180]; close $o; screenshot -raw [pwd]/f_$i.png }
-proc go {} { if {$::go || [machine_info time] < 4} return; if {[debug read memory 0xC163] == 4 && [debug read memory 0xCF31] < 29} return; set ::go 1
+proc go {} { if {$::go || [machine_info time] < 4} return; if {[debug read memory 0xC163] == 4 && [debug read memory 0xCF41] < 29} return; set ::go 1
 debug write memory 0xC180 0; debug write memory 0xC1A0 0; debug write memory 0xC165 QUEM1; debug write memory 0xC166 QUEM2; debug write memory 0xC167 QUEM3; debug write memory 0xC164 4; luta }
 proc luta {} { if {[debug read memory 0xC163] != 3 || [debug read memory 0xC16B]} { after time 0.05 luta; return }
 catch { set ::videosource V9968 }

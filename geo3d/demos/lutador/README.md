@@ -60,19 +60,20 @@ o LMMM não espelha, porque inverte a origem junto. As poses ficam nos bancos 1 
 
 Nunca rodou no cartucho.
 
-# Luta: dois lutadores num cenário com paralaxe
+# Luta: quatro lutadores, oito arenas e a abertura
 
 `luta.py` lê `luta.cfg` (folhas em células, cenário animado, linha dos telhados e as poses
-de cada golpe) e monta uma ROM de luta em SCREEN 8. As imagens não acompanham o repositório:
+de cada golpe) e monta uma ROM de luta em SCREEN 8, de até 8 MB, para o mapper ASCII16-X (o openMSX a reconhece sozinho). As imagens não acompanham o repositório:
 o `.cfg` só traz números de poses e coordenadas.
 
 ```sh
 python3 luta.py luta.cfg        # out/luta/LUTA_98.ROM e LUTA_88.ROM
 xvfb-run python3 testar_luta.py 98   # compara a tela do emulador com um modelo da cena
 PARTIDA=1 xvfb-run -a python3 testar_luta.py 98   # o mesmo, com K.O. frequentes: rounds e vencedor
+xvfb-run -a python3 testar_abertura.py 98    # compara as cenas da abertura com o modelo
 ```
 
-| | Jogador 1 (Ryu) | Jogador 2 (Ken) |
+| | Jogador 1 | Jogador 2 |
 |---|---|---|
 | andar, pular, abaixar | setas | J L, I, K |
 | soco, chute; fortes | Z X; A S | U O; 8 9 |
@@ -88,8 +89,7 @@ Um golpe especial defendido ainda tira 2 de vida. O computador joga com o segund
 tocar nos controles dele; TAB troca. G vitória, ESPAÇO pausa, N avança.
 
 Antes da luta: título, escolha do lutador e da arena (setas e um golpe). Contra o computador, o jogador 1
-escolhe os dois. O mesmo lutador duas vezes ganha outra roupa. As três arenas são o mesmo cenário com outra
-luz: só a paleta muda. `telas.py` desenha as telas; `[telas]`, no `luta.cfg`, põe imagens próprias no lugar.
+escolhe os dois. O mesmo lutador duas vezes ganha outra roupa. `telas.py` desenha as telas; `[telas]`, no `luta.cfg`, põe imagens próprias no lugar.
 Depois da partida volta à escolha.
 
 Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se fazem as sequências
@@ -110,10 +110,43 @@ Os comandos do VDP ficam numa fila, e ele desenha enquanto o Z80 calcula a luta.
 `luta.asm`, acerta o instante da troca de rolagem; foi ajustado no openMSX e pode precisar de
 ajuste no cartucho.
 
+## Lutadores e arenas
+
+Cada lutador é uma seção do `.cfg` com as mesmas 25 animações, na mesma ordem, e as poses da folha dele;
+`voo_nome` e `rajada_nome`, em `[fx]`, são a bola e o Super (poses de 2000 em diante vêm da folha do terceiro
+lutador; de 3000, do quarto). `[arenas]` tem uma linha por cenário: arquivo, nome, `topo` (linhas cortadas),
+`chao` (onde começa o piso), `vel` (do fundo), `quadros` (até 4) e `tempo` de cada um. São figuras inteiras: o
+fundo anda numa velocidade só e o piso, em faixas. Só a primeira arena, a de `[cenario]`, tem a cidade separada.
+
+## Carga por partes
+
+A VRAM é dividida em partes (`SEGS`, em `luta.py`). O programa carrega pedaços delas sempre que espera o
+retraço, na ordem que o momento pede; `need`, em `abertura.asm`, espera por uma parte que falta. Lutadores,
+barras e efeitos ficam sempre na memória. As arenas revezam-se em dois lugares de 512 KB: a escolhida começa a
+entrar enquanto o cursor está sobre ela. Dos quadros de animação só vêm da ROM as páginas que mudam; as outras,
+o VDP copia do primeiro.
+
+## Abertura
+
+`[cenario] abertura` aponta para um vídeo da abertura do fliperama, que fica na sua máquina. Nada dele é tocado
+como vídeo: `abertura.py` separa fundos que se repetem, figuras e estados de paleta, e `filme.py` faz disso um
+roteiro com um registro por retraço, tocado por `abertura.asm`. Duas cenas são o próprio jogo, com as teclas da
+seção `[demo]`. O relógio são os retraços, então as cenas ficam junto da música mesmo que um quadro atrase.
+Qualquer golpe pula para o título, que volta à abertura depois de 20 segundos. Sem o vídeo, a ROM começa no título.
+
+| Medido no openMSX, com OPL4 | |
+|---|---|
+| logotipo parado, esperando a carga | cerca de 4 s |
+| do começo da primeira luta ao título | 22,36 s, para 22,33 s no roteiro |
+| cenas × modelo | 162 telas nas portas 98h e 88h, nenhuma diferença que fique na tela |
+
+Ao trocar 240 cores de uma vez, as primeiras linhas podem mostrar as cores antigas por um quadro.
+
 ## Som
 
 `[sons]`, em `luta.cfg`, diz o trecho em segundos de cada música, efeito e voz. Os arquivos ficam em
-`folhas/sons/` e não acompanham o repositório; sem eles a ROM tem 1 MB e só os efeitos do PSG.
+`folhas/sons/` e não acompanham o repositório; sem eles ficam só os efeitos do PSG. A abertura tem a sua própria música, tirada do vídeo; nela os efeitos do
+jogo calam. O terceiro e o quarto lutador ainda não têm vozes.
 
 | | Com OPL4 (MoonSound) | Sem OPL4 |
 |---|---|---|
@@ -130,8 +163,8 @@ A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de 
 | Medido no openMSX, 98h e 88h | |
 |---|---|
 | tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis (antes da música) |
-| atrasos | 1 a 2% dos quadros; sem OPL4, mais as paradas da voz no PSG |
-| tela real × modelo (`testar_luta.py`) | 170 telas, com e sem OPL4, nas três arenas, nenhum ponto diferente |
+| atrasos | 0 a 2% dos quadros, com música; sem OPL4, mais as paradas da voz no PSG |
+| tela real × modelo (`testar_luta.py`) | 156 telas, com e sem OPL4, nas oito arenas e com os quatro lutadores, nenhum ponto diferente |
 
 O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
 pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no

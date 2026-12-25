@@ -217,8 +217,8 @@ dmw:    equ 0xC1C3                      ; width - 16
 dcnt:   equ 0xC1C4
 mon:    equ 0xC1C5                      ; 1: the ring is playing
 orec:   equ 0xCE00                      ; 256
-segs:   equ 0xCF00                      ; 10 x 4: T_SEG, with the stages of the two slots
-lidx:   equ 0xCF30                      ; 10: pages begun, each part
+segs:   equ 0xCF00                      ; 13 x 4: T_SEG, with the stages of the two slots
+lidx:   equ 0xCF40                      ; 13: pages begun, each part
 ; the stage on show (arenas.py), from its bank
 stv:    equ 0xCD00
 stkind: equ 0xCD00                      ; 0 with a city behind, 1 flat
@@ -1954,6 +1954,10 @@ wave:   push af
 ; the sample A on the next voice, D = attenuation; it starts with the next picture
 ; (the chip needs 0.3 ms to read the header)
 sample: ld e, a
+        ld a, (oleft)                   ; not all of them are there yet: silence
+        ld hl, oleft + 1
+        or (hl)
+        ret nz
         ld a, (vslot)
         inc a
         cp 8
@@ -2169,6 +2173,9 @@ oi_1:   ld (wtop), a
         ld c, 0xF9                      ; the waves at full level
         xor a
         call wave
+        call oload                      ; the headers: the chip reads one when it is told the wave
+        call oload
+        call oload
         ; voice 0: the ring, 22050 Hz
         ld c, 0x20
         ld a, 1
@@ -2473,6 +2480,12 @@ cg_3:   ld a, 96
         ld hl, 0x0100
         ld (who1), hl
         ret
+resto:  or a
+        ld b, 8
+        jr z, rs_1
+        ld b, 9
+rs_1:   add a, b
+        jp need
 ; what the new mode needs from the ROM, and its music
 parts:  ld a, (mode)
         cp 3
@@ -2485,7 +2498,10 @@ parts:  ld a, (mode)
         jr z, ps_0
         cp 2
         call z, hurry
-        jr ps_2
+        ld b, 8                         ; the fighters; the Super's background can wait
+        ld a, 1
+        call needb
+        jr ps_3
 ps_1:   call arena
         ld a, (demo)
         cp 2
@@ -2494,10 +2510,15 @@ ps_2:   ld a, 1                         ; bars, fighters
         call need
         ld a, 3
         call need
-        ld a, 8
-        call need
+        ld a, (who1)                    ; the rest of those two
+        call resto
+        ld a, (who2)
+        call resto
         if OPL
         call needopl
+        endif
+ps_3:
+        if OPL
         ld a, (mcur)
         cp 1
         ret z
@@ -2786,6 +2807,15 @@ co_2:   cp NWHO
         jr nz, co_3
         ld a, NWHO - 1
 co_3:   ld (de), a
+        cp 2                            ; (his poses may still be on their way)
+        jr c, co_4
+        push ix
+        push de
+        ld a, 3
+        call need
+        pop de
+        pop ix
+co_4:
         call dress
         ld a, SN_GOLPE
         jp sfx
