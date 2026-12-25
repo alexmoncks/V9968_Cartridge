@@ -10,24 +10,27 @@ port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", "24"])[2] or 24) if len(
 E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int)
 L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {b: d4(b) for b in range(2, 16)}
 rnd = random.Random(int(os.environ.get("SEED", 11))); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80), (3, 2)] + ([(3, 0x80), (4, 2), (3, 0x40), (4, 1), (5, 4), (4, 0x10), (5, 0x40), (3, 0x20), (4, 0x20)] if os.environ.get("DOIS") else [])
-t = 0; ev = []
+t = 0; ev = []; WHO = [int(c) for c in os.environ.get("QUEM", f"{rnd.randrange(2)}{rnd.randrange(2)}{rnd.randrange(3)}")]          # first, second fighter, stage
 for i in range(N):
     for _ in range(4): r, m = rnd.choice(K); ev.append(f"k {t + rnd.uniform(0, .7):.2f} {rnd.choice((.05, .3, .6))} {r} {m}")
     if i % 6 == 3: ev.append(f"after time {t + .1:.2f} {{debug write memory 0xC08E 64}}")
     if os.environ.get("PARTIDA") and i % 2: ev.append(f"after time {t + .3:.2f} {{if {{![debug read memory 0xC022]}} {{set a {rnd.choice(('0xC08D', '0xC0AD'))}; if {{[debug read memory $a]}} {{debug write memory $a 1}}}}}}")   # soon a K.O.: rounds, winner
-    t += rnd.uniform(.8, 1.3); ev += [f"k {t:.2f} 0.04 8 1", f"after time {t + .06:.2f} {{set throttle on}}", f"after time {t + .28:.2f} {{foto {i}}}"]; t += .4 if os.environ.get("EXT") else 2.2
+    t += rnd.uniform(.8, 1.3); ev += [f"k {t:.2f} 0.04 8 1", f"after time {t + .06:.2f} {{set throttle on}}", f"after time {t + .28:.2f} {{foto {i}}}"]; t += .7 if os.environ.get("EXT") else 4.2
 v = "VDP" if port == "98" else "V9968"
 open(T + "/t.tcl", "w").write("""set throttle off
 set maxframeskip 0
 set go 0
 proc k {t d r m} { after time $t "keymatrixdown $r $m"; after time [expr {$t+$d}] "keymatrixup $r $m" }
 proc foto {i {n 0}} {
-if {![debug read memory 0xC006]} { if {$n < 7} { k 0 0.04 8 1; after time 0.28 "foto $i [expr {$n+1}]" } else { puts stderr "SEM PAUSA $i"; set ::throttle off }; return }
-tira $i; set ::throttle off; k 0.05 0.04 8 1 }
+if {![debug read memory 0xC006]} { if {$n < 14} { k 0 0.04 8 1; after time 0.28 "foto $i [expr {$n+1}]" } else { puts stderr "SEM PAUSA $i"; set ::throttle off }; return }
+set ::throttle on; after time 0.12 "assenta $i $n" }
+proc assenta {i n} { if {![debug read memory 0xC006]} { foto $i [expr {$n+1}]; return }; tira $i; set ::throttle off; k 0.05 0.04 8 1 }
 proc tira {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x180]; close $o; screenshot -raw [pwd]/f_$i.png }
-proc go {} { if {$::go || [machine_info time] < 8} return; set ::go 1
+proc go {} { if {$::go || [machine_info time] < 4} return; set ::go 1
+debug write memory 0xC165 QUEM1; debug write memory 0xC166 QUEM2; debug write memory 0xC167 QUEM3; debug write memory 0xC164 4; luta }
+proc luta {} { if {[debug read memory 0xC163] != 3 || [debug read memory 0xC16B]} { after time 0.05 luta; return }
 catch { set ::videosource V9968 }
-""" + "\n".join(ev) + f"""
+""".replace("QUEM1", str(WHO[0])).replace("QUEM2", str(WHO[1])).replace("QUEM3", str(WHO[2])) + "\n".join(ev) + f"""
 after time {t + .3:.2f} {{ puts stderr "atrasos [expr {{[debug read memory 0xC003]+256*[debug read memory 0xC004]}}] quadros [expr {{[debug read memory 0xC001]+256*[debug read memory 0xC002]}}]"; exit }} }}
 debug set_watchpoint write_mem 0xC005 {{$::wp_last_value==1}} go
 after time 200 exit
@@ -55,10 +58,15 @@ class Scene:
             out[yy, xx] = C(ps * 16 + c) * (1 - f) + im[yy, xx] * f; done[yy, xx] = True
         out[:, :8] = 0; return out
 lost = [l for l in r.stderr.splitlines() if "SEM PAUSA" in l]                  # a digitised voice on the PSG holds the keys back: foto presses again
-bad = lim = n = 0; seen = set()
+def colours():                                                             # of the chosen stage and fighters
+    pal[96:256] = np.frombuffer(g("T_FUNDO")[480 * (3 + WHO[2]):][:480].astype("u1").tobytes(), "u1").reshape(160, 3)
+    for s_, w_, o_ in ((E["PS_RYU"], WHO[0], 0), (E["PS_KEN"], WHO[1], WHO[0] == WHO[1])): pal[16 * s_:16 * s_ + 16] = g("T_COR")[48 * (2 * w_ + o_):][:48].reshape(16, 3)
+bad = lim = n = menus = 0; seen = set()
 for i in range(N):
     if not os.path.exists(f"{T}/f_{i}.png"): continue
-    m = np.fromfile(f"{T}/e_{i}.bin", "u1").astype(int); cam = m[12]; o = g("T_OFF")[NB * cam:][:NB]; n += 1
+    m = np.fromfile(f"{T}/e_{i}.bin", "u1").astype(int)
+    if m[0x163] != 3 or m[0x16B]: menus += 1; continue                    # the match ended, and the keys are choosing again
+    WHO = [int(v) for v in m[0x165:0x168]]; colours(); cam = m[12]; o = g("T_OFF")[NB * cam:][:NB]; n += 1
     ch = int(m[0x7F]); bgf = m[0x1F] | ch
     if bgf: bg = L1[(512 if not bgf & 4 else 768):][:212].copy()
     else:
@@ -69,7 +77,7 @@ for i in range(N):
         s = Scene(bg); fg = {k: m[0x80 + 32 * j:][:32] for j, k in enumerate(("ryu", "ken", "s1", "s2", "e1", "e2", "e3"))}; r_, k_ = fg["ryu"], fg["ken"]; one = lambda x, y, w, h, nm, pt=16: s.add(x, y, tile(nm, 16, pt), 0, 0, w, h)
         s.add(120, 9, tile("KOM", 16, 16), 0); one(118 - r_[13], 12, r_[13], 8, "CHEIO"); one(138, 12, k_[13], 8, "CHEIO"); one(14, 12, 104, 8, "VAZIO"); one(138, 12, 104, 8, "VAZIO"); one(13, 11, 106, 10, "BRANCO"); one(137, 11, 106, 10, "BRANCO")
         for x, q in ((14, r_), (178, k_)): one(x, 206, q[14], 4, "SUPER" if q[14] >= 64 and (m[1] - alt) & 8 else "FORCA")
-        one(13, 205, 66, 6, "FUNDO"); one(177, 205, 66, 6, "FUNDO"); s.add(12, 22, tile("RYU", 32, 16), 0); s.add(212, 22, tile("KEN", 32, 16), 0); s.add(100, 24, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(140, 24, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
+        one(13, 205, 66, 6, "FUNDO"); one(177, 205, 66, 6, "FUNDO"); N_ = ("RYU", "KEN"); s.add(12, 22, tile(N_[WHO[0]], 32, 16), 0); s.add(212, 22, tile(N_[WHO[1]], 32, 16), 0); s.add(100, 24, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(140, 24, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
         def obj(q, who):
             t = g("T_A_" + who)[8 * q[3]:]; k = g("T_STEP")[5 * (t[2] + 256 * t[3] + q[4]):]; b, sx, y0, y1, w, h, ax, ay = map(int, g("T_P_" + who)[8 * k[0]:][:8]); dx, dy = s8(k[1]), s8(k[2]); X = int(q[0] + 256 * q[1] - cam); mir = int(q[2])
             ix = S4[2 if who == "FX" else b][y0 + 256 * y1:][:h, sx:sx + w]; seen.add((who, int(q[3]))); s.add(X + dx - (w - 1 - ax) if mir else X - dx - ax, FEET + dy + s8(q[11]) - ay, ix, 5 if q[18] else int(q[21]) & 15, int(q[21]) >> 6, mir=mir)
@@ -79,13 +87,13 @@ for i in range(N):
                 for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 44, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
                 s.add(x + 4, 44, tile("HITS", 48, 16), 0)
         if m[0x22]: s.add(88, 79, tile("KO", 80, 32), 0)
-        elif ch: s.add(64, 49, tile("VENCE1" if m[0x7C] == 2 else "VENCE2", 128, 32), 0)
+        elif ch: s.add(64, 49, tile(f"VENCE{WHO[0 if m[0x7C] == 2 else 1] + 1}", 128, 32), 0)
         elif m[0x66] > 50: s.add(80, 79, tile(f"ROUND{m[0x7E]}", 96, 32), 0)
         elif m[0x66]: s.add(88, 79, tile("LUTE", 80, 32), 0)
         elif m[0x1F]: s.add(88, 49, tile("SUPERT", 80, 32), 0)
         for k in ("s1", "s2"): fg[k][10] and obj(fg[k], "FX")
         out = {0: (r_, k_), 1: (r_,), 2: (k_,)}[0 if not ch else 1 if m[0x7C] == 2 else 2]
-        for q in out: obj(q, "RYU" if q is r_ else "KEN")
+        for q in out: obj(q, N_[WHO[0 if q is r_ else 1]])
         for q in out: s.add(int(q[0] + 256 * q[1] - cam) - 22, FEET - 4, tile("SOMBRA", 16, 16), 0, 2, 44, 8)
         e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; d = int((~ok).sum())
         if alt == 1 or d < best[0]: best = d, ok, e, s
@@ -94,4 +102,4 @@ for i in range(N):
     lim += (s.n > 16).any()
     if q > 0:
         bad += 1; yy, xx = np.nonzero(~ok); print(f"foto {i}: {q} pontos, linhas {yy.min()}-{yy.max()} colunas {xx.min()}-{xx.max()}, câmera {cam}, anim {r_[3]} {k_[3]}, sprites por linha {s.n.max()}"); Image.fromarray(np.hstack([a, e, np.repeat(~ok[..., None], 3, 2) * 255.]).clip(0, 255).astype("u1")).save(f"{T}/d_{i}.png")
-print(f"LUTA_{port}: {n} telas comparadas, {bad} diferentes; {lim} com mais de 16 sprites numa linha; {len(seen)} animações vistas; {info} {lost or ''} rounds {sorted({(int(a[0x7C]), int(a[0x7D]), bool(a[0x7F])) for a in (np.fromfile(f"{T}/e_{i}.bin", "u1") for i in range(N) if os.path.exists(f"{T}/e_{i}.bin"))})}"); sys.exit(bool(bad or lost) or n < N)
+print(f"LUTA_{port} {WHO}: {n} telas comparadas, {menus} nos menus, {bad} diferentes; {lim} com mais de 16 sprites numa linha; {len(seen)} animações vistas; {info} {lost or ''} rounds {sorted({(int(a[0x7C]), int(a[0x7D]), bool(a[0x7F])) for a in (np.fromfile(f"{T}/e_{i}.bin", "u1") for i in range(N) if os.path.exists(f"{T}/e_{i}.bin"))})}"); sys.exit(bool(bad or lost) or n + menus < N)

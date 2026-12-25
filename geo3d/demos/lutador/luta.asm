@@ -90,6 +90,23 @@ hsnd:       equ 0xC049
 sfnlo:      equ 0xC160          ; pitch of the samples
 sfnhi:      equ 0xC161
 isrf:       equ 0xC162          ; 1: an interrupt has been
+mode:       equ 0xC163          ; 0 title 1 fighters 2 stage 3 fight
+modereq:    equ 0xC164          ; the mode to go to, plus 1
+who1:       equ 0xC165          ; 0 Ryu 1 Ken
+who2:       equ 0xC166
+stage:      equ 0xC167          ; 0 day 1 dusk 2 night
+conf1:      equ 0xC168          ; 1: chosen
+conf2:      equ 0xC169
+mtimer:     equ 0xC16A
+blank:      equ 0xC16B          ; pictures until the screen is lit
+prevd1:     equ 0xC16C          ; the pads' directions in the last picture
+prevd2:     equ 0xC16D
+newd1:      equ 0xC16E          ; directions just pressed
+newd2:      equ 0xC16F
+rpg:        equ 0xC170          ; frame: page, pattern, 
+rpt:        equ 0xC171
+rth:        equ 0xC172          ; and thickness
+mdelay:     equ 0xC173
 hlow:       equ 0xC068          ; the blow must be guarded low
 ; objects, IX
 O_X:        equ 0               ; 2
@@ -115,6 +132,7 @@ O_SHOWN:    equ 22
 O_BHITS:    equ 23              ; fireball: hits left
 O_BWAIT:    equ 24
 O_ME:       equ 25
+O_WHO:      equ 23              ; fighters: 0 Ryu 1 Ken
 O_BACK:     equ 26              ; he holds back: he guards
 O_H1:       equ 27              ; the last four directions, newest first (numpad, facing right)
 O_HT:       equ 31              ; blanks since the last one
@@ -203,9 +221,9 @@ init:   di
         if OPL
         call opl_init
         endif
-        call newmatch
         ld a, 1
-        ld (aion), a
+        ld (modereq), a
+        ld (who2), a
         ld a, FARRATE
         ld (fart), a
         ld hl, im2tab                   ; IM 2: any vector -> C9C9h
@@ -253,8 +271,10 @@ sc_u:   ld (hl), c
         ld (sched + 4), a
         ld a, 0xFF
         ld (sched + 5), a
-        ld a, 0x7F
+        ld a, 0x3F
         ld (sched), a
+        ld a, 0x25
+        ld (sched + 127), a
         ld a, 3                         ; MSK, two pages wide
         ld b, 25
         call wreg
@@ -284,7 +304,19 @@ main:   ld a, (ready)                   ; the last picture is on show?
         endif
         jr main
 mn_go:
-        ld a, (shown)
+        ld a, (modereq)
+        or a
+        call nz, change
+        ld a, (blank)
+        or a
+        jr z, mn_l
+        dec a
+        ld (blank), a
+        jr nz, mn_l
+        ld a, 0x60                      ; the first pictures are ready: light
+        ld b, 1
+        call wregi
+mn_l:   ld a, (shown)
         xor 1
         ld (hid), a
         ld hl, queue
@@ -295,6 +327,9 @@ mn_go:
         ; the city first: the VDP draws while the Z80 thinks
         ld a, (camn)
         ld (cam), a
+        ld a, (mode)
+        cp 3
+        jp nz, mn_k
         ld hl, places
         ld a, (hid)
         or a
@@ -324,7 +359,12 @@ mn_k:   call keys
         call opl_run
         call pump
         endif
-        ld a, (syshit)
+        ld a, (mode)
+        cp 3
+        jr z, mn_f
+        call menu
+        jr mn_4
+mn_f:   ld a, (syshit)
         bit 0, a
         jr z, mn_1
         ld a, (paused)
@@ -359,6 +399,15 @@ wreg:   out (VDP_CTRL), a
         ld a, b
         or 0x80
         out (VDP_CTRL), a
+        ret
+
+; the same with the interrupts on: they wait 8 us at most (a late split shows a wrong line)
+wregi:  set 7, b
+        di
+        out (VDP_CTRL), a
+        ld a, b
+        out (VDP_CTRL), a
+        ei
         ret
 
 ; ---------------------------------------------------------------- interrupts
@@ -495,6 +544,14 @@ is_s:   ld a, (shown)
         rrca
         ld l, a                         ; its scroll table
         ld h, sched >> 8
+        push hl
+        or 127
+        ld l, a
+        ld a, (hl)                      ; the bank on show
+        out (VDP_CTRL), a
+        ld a, 0x80 + 29
+        out (VDP_CTRL), a
+        pop hl
         ld a, (hl)
         out (VDP_CTRL), a
         ld a, 0x80 + 2
@@ -528,16 +585,12 @@ pump:   ld a, (qn)
         ld hl, qn
         dec (hl)
         ld hl, (qr)
-        di
         ld a, (hl)
-        out (VDP_CTRL), a
-        ld a, 0x80 + 30
-        out (VDP_CTRL), a
+        ld b, 30
+        call wregi
         ld a, 32
-        out (VDP_CTRL), a
-        ld a, 0x80 + 17
-        out (VDP_CTRL), a
-        ei
+        ld b, 17
+        call wregi
         inc hl
         ld bc, 15 * 256 + VDP_IND
         otir
@@ -685,7 +738,41 @@ scrolls:
         rrca
         ld e, a
         ld d, sched >> 8
-        ld a, (superf)
+        push de
+        ld a, e
+        or 127
+        ld e, a
+        ld a, (mode)
+        cp 3
+        ld a, 0x21                      ; the bank on show: 1, or the menus' 5
+        jr z, sc_b
+        ld a, 0x25
+sc_b:   ld (de), a
+        pop de
+        ld a, (mode)
+        cp 3
+        jr z, sc_f
+        cp 2
+        ld b, 0x7F
+        jr z, sc_a
+        ld b, 0x3F
+sc_a:   ld c, a
+        ld a, b
+        ld (de), a
+        inc de
+        ld a, c
+        and 1                           ; the fighters' picture is on the right
+        rrca
+        rrca
+        rrca
+        ld (de), a
+        ld c, a
+        inc de
+        call sc_m
+        ld a, 0xFF
+        ld (de), a
+        ret
+sc_f:   ld a, (superf)
         ld hl, champt
         or (hl)
         jr z, sc_n
@@ -763,6 +850,9 @@ sc_1:   ld a, (hl)                      ; offset o: R#26 = (o + 7) / 8, R#27 = -
 
 ; ---------------------------------------------------------------- sprites
 sprites:
+        ld a, (mode)
+        cp 3
+        jp nz, msprites
         call bars
         ld hl, satbuf + HUDB
         ld (satp), hl
@@ -1371,8 +1461,9 @@ words:  ld ix, f1
 wd_1:   ld a, (champt)
         or a
         jr z, wd_3
-        ld a, (wins1)
-        cp 2
+        call champion
+        ld a, (ix + O_WHO)
+        or a
         ld hl, wd_v1
         jr z, wd_2
         ld hl, wd_v2
@@ -1473,12 +1564,10 @@ hi_t:   db 1, 16, 16, 0, 0
 attributes:
         ld a, 2
         ld b, 28
-        di
-        call wreg
+        call wregi
         ld a, 8
         ld b, 14
-        call wreg
-        ei
+        call wregi
         ld de, satbuf
         ld hl, hudd
         ld a, (hl)
@@ -1493,11 +1582,11 @@ at_0:   ld e, HUDB                      ; (satbuf is on a page)
         ld a, (hid)
         rlca
         or 0x40
-at_3:   di
-        push af
+at_3:   ld b, a
         ld a, e
+        di
         out (VDP_CTRL), a
-        pop af
+        ld a, b
         out (VDP_CTRL), a
         ei
         ld hl, (satp)
@@ -1581,7 +1670,7 @@ voice:
         jr z, vo_p
         ld hl, T_VOZ
         add hl, de
-        ld a, (ix + O_ME)
+        ld a, (ix + O_WHO)
         or a
         jr z, vo_1
         ld de, NANIMS
@@ -1599,7 +1688,7 @@ vo_p:   ld a, e                         ; the PSG: the Super and the defeat
         inc b
         cp AN_DERROTA
         ret nz
-vo_2:   ld a, (ix + O_ME)
+vo_2:   ld a, (ix + O_WHO)
         add a, a
         add a, b
         ld (pcmreq), a
@@ -2106,6 +2195,467 @@ chbit:  ld a, b
         ld a, 4
         ret
 
+; ---------------------------------------------------------------- the menus
+; to the mode (modereq) - 1, in the dark
+change: dec a
+        ld (mode), a
+        ld a, 0x20                      ; no picture, blank interrupts
+        ld b, 1
+        call wregi
+        ld a, 3
+        ld (blank), a
+        xor a
+        ld (modereq), a
+        ld (paused), a
+        ld (conf1), a
+        ld (conf2), a
+        ld (mtimer), a
+        ld (superf), a
+        ld (champt), a
+        ld (kot), a
+        ld (introt), a
+        ld (stopt), a
+        dec a
+        ld (prevd1), a                  ; what is held now does not count
+        ld (prevd2), a
+        ld a, (mode)                    ; 160 colours: the menu's, or the stage's
+        cp 3
+        jr nz, cg_1
+        ld hl, stage
+        add a, (hl)
+cg_1:   ld hl, T_FUNDO
+        ld de, 480
+        or a
+        jr z, cg_3
+        ld b, a
+cg_2:   add hl, de
+        djnz cg_2
+cg_3:   ld a, 96
+        call pal_at
+        ld bc, 224 * 256 + VDP_PAL      ; 224 + 256
+        otir
+        otir
+        ld a, (mode)
+        cp 3
+        jp z, newmatch
+        ld b, a
+        xor a
+        ld (cam), a
+        ld (camn), a
+        ld a, b
+        or a
+        jr nz, cg_4
+        ld a, 1                         ; title: the computer plays Ken again
+        ld (aion), a
+        ld hl, 0x0100
+        ld (who1), hl
+        ret
+cg_4:   dec a
+        ret nz
+        ld hl, objs                     ; the fighters, at their marks
+        ld de, f1
+        ld bc, 7 * OSIZE
+        ldir
+        ld hl, 44
+        ld (f1 + O_X), hl
+        ld hl, 212
+        ld (f2 + O_X), hl
+        jp dress
+; VDP palette from the colour A on
+pal_at: ld b, 16
+        call wregi
+        ret
+; f1 and f2 become who1 and who2: tables, colours, fireballs
+dress:  ld ix, f1
+        ld iy, s1
+        ld a, (who1)
+        ld c, a
+        ld b, 0
+        call dr_1
+        ld a, PS_RYU * 16
+        call dr_c
+        ld ix, f2
+        ld iy, s2
+        ld a, (who1)
+        ld b, a
+        ld a, (who2)
+        ld c, a
+        xor b                           ; the same one twice: other clothes
+        xor 1
+        ld b, a
+        call dr_1
+        ld a, PS_KEN * 16
+dr_c:   push af                         ; colours: T_COR + 48 * (2 * C + B)
+        ld a, c
+        add a, a
+        add a, b
+        ld hl, T_COR
+        ld de, 48
+        jr z, dr_3
+        ld b, a
+dr_2:   add hl, de
+        djnz dr_2
+dr_3:   pop af
+        call pal_at
+        ld bc, 48 * 256 + VDP_PAL
+        otir
+        ret
+dr_1:   ld (ix + O_WHO), c
+        ld (ix + O_SPOSE), 0xFF
+        ld a, c
+        or a
+        ld hl, T_P_RYU
+        ld de, T_A_RYU
+        ld a, PS_FX
+        jr z, dr_4
+        ld hl, T_P_KEN
+        ld de, T_A_KEN
+        ld a, PS_FOGO
+dr_4:   ld (ix + O_POSES), l
+        ld (ix + O_POSES + 1), h
+        ld (ix + O_ANIMS), e
+        ld (ix + O_ANIMS + 1), d
+        ld (iy + O_PAL), a
+        ret
+; the name of the fighter A in two HUD sprites, HL -> page of the first
+hname:  or a
+        ld bc, G_RYU * 256 + P_RYU
+        jr z, hn_1
+        ld bc, G_KEN * 256 + P_KEN
+hn_1:   ld (hl), b
+        inc hl
+        inc hl
+        ld (hl), c
+        ld de, 6
+        add hl, de
+        ld (hl), b
+        inc hl
+        inc hl
+        inc c
+        ld (hl), c
+        ret
+
+; one picture of a menu
+menu:   ld hl, mtimer
+        inc (hl)
+        ld a, (pads)                    ; directions just pressed
+        ld hl, prevd1
+        call edge
+        ld (newd1), a
+        ld a, (pads + 4)
+        ld hl, prevd2
+        call edge
+        ld (newd2), a
+        ld a, (syshit)                  ; space: a blow of the first player
+        and 1
+        ld hl, pads + 2
+        or (hl)
+        ld (hl), a
+        ld a, (blank)
+        or a
+        ret nz
+        ld a, (mode)
+        or a
+        jr nz, me_1
+        ld a, (pads + 2)                ; title
+        ld hl, pads + 6
+        or (hl)
+        ret z
+        ld a, 2
+        jr go
+me_1:   dec a
+        jr z, me_f
+        ld a, (newd1)                   ; stage
+        ld hl, newd2
+        or (hl)
+        ld c, a
+        ld a, (stage)
+        bit 0, c
+        jr z, me_2
+        dec a
+me_2:   bit 1, c
+        jr z, me_3
+        inc a
+me_3:   cp 3
+        jr c, me_4
+        ld a, 0
+        bit 1, c
+        jr nz, me_4
+        ld a, 2
+me_4:   ld (stage), a
+        ld a, c
+        and 3
+        ld a, SN_GOLPE
+        call nz, sfx
+        ld a, (pads + 2)
+        ld hl, pads + 6
+        or (hl)
+        ret z
+        ld a, 4
+go:     ld (modereq), a
+        ld a, SN_ACERTO_FORTE
+        jp sfx
+; fighters. The second one is chosen by his player, or by the first after his own
+me_f:   ld a, (conf2)
+        or a
+        jr nz, mf_2
+        ld a, (aion)
+        or a
+        ld hl, (newd2)
+        ld a, (pads + 6)
+        jr z, mf_1
+        ld a, (conf1)
+        or a
+        jr z, mf_2
+        ld hl, (newd1)
+        ld a, (pads + 2)
+mf_1:   ld ix, f2
+        ld de, who2
+        call choose
+        jr mf_3
+mf_2:   ld a, (conf1)
+        or a
+        jr nz, mf_3
+        ld hl, (newd1)
+        ld a, (pads + 2)
+        ld ix, f1
+        ld de, who1
+        call choose
+mf_3:   ld ix, f1
+        call advance
+        ld ix, f2
+        call advance
+        ld hl, (conf1)
+        ld a, h
+        and l
+        ret z
+        ld hl, mdelay                   ; both: a moment, then on
+        dec (hl)
+        ret nz
+        ld a, 3
+        ld (modereq), a
+        ret
+; L = directions, A = blows, DE -> who, DE + 3 -> chosen
+choose: or a
+        jr nz, ch_ok
+        ld a, l
+        and 3
+        ret z
+        ld a, (de)
+        xor 1
+        ld (de), a
+        call dress
+        ld a, SN_GOLPE
+        jp sfx
+ch_ok:  inc de
+        inc de
+        inc de
+        ld a, 1
+        ld (de), a
+        ld a, 75
+        ld (mdelay), a
+        ld a, SN_ACERTO
+        call sfx
+        ld a, AN_VITORIA
+        jp start
+; A = directions, (HL) those of the last picture -> A = the new ones
+edge:   ld c, a
+        ld a, (hl)
+        ld (hl), c
+        cpl
+        and c
+        ret
+
+msprites:
+        ld a, 2                         ; the whole table, every time
+        ld (hudd), a
+        ld hl, satbuf
+        ld (satp), hl
+        ld a, (mode)
+        or a
+        jr nz, ms_1
+        ld a, (mtimer)                  ; title
+        and 32
+        ld hl, wd_ap
+        call z, wd_2
+        jp sp_2
+ms_1:   dec a
+        jr z, ms_f
+        ld a, (stage)                   ; stage: the frame blinks
+        ld hl, ms_t
+        call box
+        ld hl, G_BRANCO * 256 + P_BRANCO
+        ld a, (mtimer)
+        and 8
+        jr z, ms_2
+        ld hl, G_CHEIO * 256 + P_CHEIO
+ms_2:   ld a, 3
+        call frame4
+        jp sp_2
+ms_t:   db AX1, AY1, AW1, AH1, AX2, AY2, AW2, AH2, AX3, AY3, AW3, AH3
+ms_b:   db BX1, BY1, BW1, BH1, BX2, BY2, BW2, BH2
+ms_f:   ld a, (conf1)                   ; fighters: red frame, cyan frame inside
+        ld c, a
+        ld a, (who1)
+        ld hl, G_VAZIO * 256 + P_VAZIO
+        ld de, 3 * 256 + 0
+        call cursor
+        ld a, (aion)                    ; the second one waits for the first
+        ld hl, conf1
+        cp (hl)
+        jr z, ms_3
+        jr nc, ms_4
+ms_3:   ld a, (conf2)
+        ld c, a
+        ld a, (who2)
+        ld hl, G_FORCA * 256 + P_FORCA
+        ld de, 3 * 256 + 3
+        call cursor
+ms_4:   ld a, (who1)
+        ld hl, wd_n1
+        call mname
+        ld a, (who2)
+        ld hl, wd_n2
+        call mname
+        ld hl, wd_1p
+        call wd_2
+        ld hl, wd_2p
+        ld a, (aion)
+        or a
+        jr z, ms_5
+        ld hl, wd_cp
+ms_5:   call wd_2
+        call pump
+        jp sp_1
+; the name A in the row of sprites HL
+mname:  ld de, wx
+        ld bc, 11
+        ldir
+        or a
+        jp z, place
+        ld a, G_KEN
+        ld (wpg), a
+        ld a, P_KEN
+        ld (wpat), a
+        jp place
+; the box A of the table HL -> B C D E = x y w h
+box:    add a, a
+        add a, a
+        ld e, a
+        ld d, 0
+        add hl, de
+        ld b, (hl)
+        inc hl
+        ld c, (hl)
+        inc hl
+        ld d, (hl)
+        inc hl
+        ld e, (hl)
+        ret
+; frame around the portrait A, D dots thick, E inside; C = 0: it blinks; HL = colour
+cursor: push hl
+        ld l, a
+        ld a, c
+        or a
+        jr nz, cu_1
+        ld a, (mtimer)
+        and 8
+        jr z, cu_1
+        pop hl
+        ret
+cu_1:   ld a, l
+        push de
+        ld hl, ms_b
+        call box
+        pop hl                          ; L = how much inside
+        ld a, b
+        add a, l
+        ld b, a
+        ld a, c
+        add a, l
+        ld c, a
+        ld a, d
+        sub l
+        sub l
+        ld d, a
+        ld a, e
+        sub l
+        sub l
+        ld e, a
+        ld a, h
+        pop hl
+; four bars, A dots thick, around B C D E; HL = page, pattern of the colour
+frame4: ld (rth), a
+        ld a, h
+        ld (rpg), a
+        ld a, l
+        ld (rpt), a
+        push de
+        ld a, (rth)
+        ld e, a
+        call bar                        ; top
+        pop de
+        push bc
+        push de
+        ld a, (rth)
+        ld l, a
+        ld a, c
+        add a, e
+        sub l
+        ld c, a
+        ld e, l
+        call bar                        ; bottom
+        pop de
+        pop bc
+        push de
+        ld a, (rth)
+        ld d, a
+        call bar                        ; left
+        pop de
+        ld a, (rth)
+        ld l, a
+        ld a, b
+        add a, d
+        sub l
+        ld b, a
+        ld d, l
+; one sprite of plain colour: B C = x y, D E = width, height
+bar:    ld hl, (satp)
+        ld a, c
+        dec a
+        ld (hl), a
+        inc hl
+        ld (hl), 0
+        inc hl
+        ld (hl), e
+        inc hl
+        ld (hl), 0
+        inc hl
+        ld (hl), b
+        inc hl
+        ld a, (rpg)
+        ld (hl), a
+        inc hl
+        ld (hl), d
+        inc hl
+        ld a, (rpt)
+        ld (hl), a
+        inc hl
+        ld (satp), hl
+        ret
+wd_ap:  dw 64, 176
+        db 8, 16, 16, 0, 0, G_APERTE, P_APERTE
+wd_n1:  dw 36, 50
+        db 2, 16, 16, 0, 0, G_RYU, P_RYU
+wd_n2:  dw 188, 50
+        db 2, 16, 16, 0, 0, G_RYU, P_RYU
+wd_1p:  dw 16, 50
+        db 1, 16, 16, 0, 0, G_P1, P_P1
+wd_2p:  dw 224, 50
+        db 1, 16, 16, 0, 0, G_P2, P_P2
+wd_cp:  dw 222, 50
+        db 2, 16, 16, 0, 0, G_CPU, P_CPU
+
 ; ---------------------------------------------------------------- animation
 ; HL -> the animation: steps, flags, first step (word), vx
 anim_ptr:
@@ -2503,6 +3053,11 @@ hu_7:   push af
         ret
 
 ; ---------------------------------------------------------------- the fight
+again:  ld a, 1                         ; the match is over: other fighters?
+        ld (champt), a
+        inc a
+        ld (modereq), a
+        ret
 newmatch:
         ld hl, 0
         ld (wins1), hl
@@ -2512,7 +3067,14 @@ reset:  ld hl, objs
         ld de, f1
         ld bc, 7 * OSIZE
         ldir
+        call dress
         call hudinit
+        ld a, (who1)                    ; their names
+        ld hl, satbuf + 11 * 8 + 5
+        call hname
+        ld a, (who2)
+        ld hl, satbuf + 13 * 8 + 5
+        call hname
         ld a, CAM_MAX / 2
         ld (cam), a
         ld (camn), a
@@ -2564,7 +3126,7 @@ ov_1:   ld a, 255
 ; the winner's picture: four seconds, or a blow after the first one
 champ:  dec a
         ld (champt), a
-        jp z, newmatch
+        jp z, again
         if NAR
         cp 252
         jr nz, ch_2
@@ -2594,7 +3156,7 @@ ch_4:
         ld a, (pads + 2)
         ld hl, pads + 6
         or (hl)
-        jp nz, newmatch
+        jp nz, again
 ch_1:   call champion
         call winner
         jp advance
@@ -3739,11 +4301,14 @@ vi_4:   otir
         pop hl
         inc c
         ld a, c
-        cp 2 + 4                        ; the Super's background is there: show it
+        cp 2 + 4                        ; the title is there: show it
         jr nz, vi_5
         push bc
-        ld a, 0x5F
+        ld a, 0x1F
         ld b, 2
+        call wreg
+        ld a, 0x25
+        ld b, 29
         call wreg
         ld a, 0x40
         ld b, 1

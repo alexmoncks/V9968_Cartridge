@@ -84,8 +84,13 @@ No joystick (e nas teclas) valem os comandos, com o lutador virado para a direit
 →↓↘ soco Shoryuken, ↓↙← chute Tatsumaki, ↓↘→ com os dois botões Super; frente e botão, golpe forte.
 
 **Defesa**: segurar para trás quando o outro ataca. Em pé, a rasteira passa; abaixado, defende tudo.
-Um golpe especial defendido ainda tira 2 de vida. O computador joga com Ken até o segundo jogador
-tocar em qualquer controle; TAB troca. G vitória, ESPAÇO pausa, N avança.
+Um golpe especial defendido ainda tira 2 de vida. O computador joga com o segundo lutador até alguém
+tocar nos controles dele; TAB troca. G vitória, ESPAÇO pausa, N avança.
+
+Antes da luta: título, escolha do lutador e da arena (setas e um golpe). Contra o computador, o jogador 1
+escolhe os dois. O mesmo lutador duas vezes ganha outra roupa. As três arenas são o mesmo cenário com outra
+luz: só a paleta muda. `telas.py` desenha as telas; `[telas]`, no `luta.cfg`, põe imagens próprias no lugar.
+Depois da partida volta à escolha.
 
 Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se fazem as sequências
 que o contador "HITS" mostra. Vence a partida quem ganha
@@ -126,7 +131,7 @@ A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de 
 |---|---|
 | tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis (antes da música) |
 | atrasos | 1 a 2% dos quadros; sem OPL4, mais as paradas da voz no PSG |
-| tela real × modelo (`testar_luta.py`) | 80 telas, com e sem OPL4, nenhum ponto diferente |
+| tela real × modelo (`testar_luta.py`) | 170 telas, com e sem OPL4, nas três arenas, nenhum ponto diferente |
 
 O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
 pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no
