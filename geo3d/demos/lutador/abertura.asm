@@ -1121,7 +1121,7 @@ xce_1:   ld a, (orec + 1)
         ld bc, 6
         ldir
         ld a, 2
-        ld (hudd), a
+        ld (hudf), a
         ld hl, satbuf
         ld (satp), hl
         ld a, PIECEBANK
@@ -1395,7 +1395,7 @@ dkeys:  call skip
         ld a, (dtime)                   ; the gauges start full
         cp 10
         jr nc, xdk_0
-        ld a, GAUGEMAX
+        ld a, NIVEL
         ld (f1 + O_GAUGE), a
         ld (f2 + O_GAUGE), a
 xdk_0:

@@ -78,7 +78,7 @@ xvfb-run -a python3 testar_abertura.py 98    # compara as cenas da abertura com 
 | andar, pular, abaixar | setas | J L, I, K |
 | soco, chute; fortes | Z X; A S | U O; 8 9 |
 | Hadouken, Shoryuken, Tatsumaki | C V B | Y H M |
-| Super, com a barra de baixo cheia | D | P |
+| Super, com um nível da barra de baixo | D | P |
 | joystick | porta 1 | porta 2 |
 
 No joystick (e nas teclas) valem os comandos, com o lutador virado para a direita: ↓↘→ soco Hadouken,
@@ -96,6 +96,13 @@ Um golpe comum que acerta pode ser emendado em C, V, B ou D: é assim que se faz
 que o contador "HITS" mostra. Vence a partida quem ganha
 dois rounds; as bolinhas sob as barras de vida contam os ganhos. A tela do vencedor dura quatro
 segundos, ou até um golpe, e começa outra partida.
+
+## Placar
+
+Como o do arcade: relógio de 99 no meio, retratos, vida que encolhe para o centro com a faixa vermelha do dano recente, e
+embaixo a barra do Super em três níveis (cada Super gasta um). No fim do tempo ganha quem tem mais vida; empate repete o
+round. Os retratos são o rosto da pose parada (`FACES`, em `luta.py`), nas cores da roupa escolhida. São 36 sprites, no
+máximo 16 por linha; só os 12 primeiros mudam durante o round, e só são reenviados quando algo muda (`bars`).
 
 ## Como chega a 60 quadros/s
 
@@ -169,7 +176,7 @@ máquina, como as folhas.
 | emulador × QSound calculado do mesmo registro, músicas inteiras | timbre 0,99; notas 0,98; ritmo 0,86 a 0,93 (correlações); 2,3 a 2,4 dB de diferença média |
 | emulador × o que `musicas.py` prevê | timbre 1,00; notas 1,00; ritmo 0,94 a 0,98; 1,0 a 1,3 dB |
 | volta do tema, a 3,58 e a 5,37 MHz | contínua, sem deriva |
-| quadros atrasados, Charlie × Chun-Li, 1200 quadros a 3,58 MHz | 2 no coliseu; 3 na festa, enquanto a animação carrega; no pátio cerca de 45, como antes dos temas |
+| quadros atrasados, Charlie × Chun-Li, 1200 quadros a 3,58 MHz | 1 no coliseu; 12 na festa, enquanto a animação carrega; no pátio cerca de 50, como antes dos temas |
 
 ## Z80 mais rápido
 

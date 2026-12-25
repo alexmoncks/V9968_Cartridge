@@ -10,7 +10,8 @@ from celulas import cells
 WHO = ("ryu", "ken", "charlie", "chunli"); NAME = dict(ryu="RYU", ken="KEN", charlie="CHARLIE", chunli="CHUN-LI"); SHEET2 = {2: "charlie", 3: "chunli"}      # fighters; poses 2000 on and 3000 on of [fx] are of these sheets
 HERE = os.path.dirname(os.path.abspath(__file__)); W, H = 256, 212; SX, SY = 256 / 384, 212 / 224
 PSET = dict(hud=0, fx=1, ryu=2, fogo=3, ken=4, branco=5); STAGE = (96, 160)   # palette sets of the sprites (15 colours each), then the stage
-HUD = [(255, 255, 255), (0, 0, 0), (255, 224, 32), (255, 144, 0), (232, 32, 16), (96, 8, 8), (80, 240, 255), (32, 96, 255), (64, 72, 96), (255, 248, 176)]
+HUD = [(255, 255, 255), (0, 0, 0), (255, 224, 32), (255, 144, 0), (232, 32, 16), (96, 8, 8), (80, 240, 255), (32, 96, 255), (64, 72, 96), (255, 248, 176), (48, 56, 184), (128, 24, 128), (112, 232, 40), (216, 176, 255), (200, 128, 8)]
+FACES = dict(ryu=8, ken=8, charlie=15, chunli=18)                        # where the face begins in the standing pose
 FLAGS = dict(volta=1, segura=2, livre=4, ar=8); EVENTS = dict(tiro=1, golpe=2, forte=3, super=4, chama=5, chamaf=6, baixo=7)
 
 
@@ -70,6 +71,13 @@ def text(t, size, w, h, c, edge=2):
     e = np.zeros_like(m)
     for y in (-1, 0, 1):
         for x in (-1, 0, 1): e |= np.roll(np.roll(m, y, 0), x, 1)
+    return np.where(m, c, np.where(e, edge, 0)).astype("u1")
+
+
+def slanted(t, size, w, h, c, edge=2, k=.2):
+    """Heavy leaning letters, drawn four times as large."""
+    f = ImageFont.load_default(size * 4); im = Image.new("L", (w * 4, h * 4)); d = ImageDraw.Draw(im); b = d.textbbox((0, 0), t, font=f, stroke_width=1); d.text(((w * 4 - b[2] + b[0]) // 2 - b[0], (h * 4 - b[3] + b[1]) // 2 - b[1]), t, fill=255, font=f, stroke_width=1)
+    m = np.array(im.transform(im.size, Image.AFFINE, (1, k, -k * h * 2, 0, 1, 0), Image.BILINEAR).resize((w, h), Image.BOX)) > 105; e = np.zeros_like(m); [e.__ior__(np.roll(np.roll(m, y, 0), x, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1)]
     return np.where(m, c, np.where(e, edge, 0)).astype("u1")
 
 
@@ -145,8 +153,24 @@ def main():
     put("T_STEP", steps)
     # ---- HUD sprites
     hud = {}; f = lambda n, ix: hud.__setitem__(n, tile(ix))
-    for c, n in ((3, "CHEIO"), (5, "VAZIO"), (7, "FORCA"), (9, "FUNDO"), (4, "SUPER"), (1, "BRANCO")): f(n, np.full((16, 16), c, "u1"))
-    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("KOM", text("KO", 10, 16, 16, 3)); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3)); f("LUTE", text("LUTE!", 26, 80, 32, 3)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 11, 32, 16, 7))
+    def rows(*c):                                                  # a bar of len(c) lines, as the chip shrinks 16 lines to them
+        o = np.zeros((16, 16), "u1")
+        for i, v in enumerate(c): o[i * 16 // len(c):] = v
+        return o
+    f("BRANCO", np.full((16, 16), 1, "u1")); f("VERM", np.full((16, 16), 5, "u1")); f("CIANO", np.full((16, 16), 7, "u1")); f("AMAR", np.full((16, 16), 3, "u1")); f("CHEIO", rows(10, 10, 3, 3, 3, 3, 15, 15)); f("FALTA", rows(4, 5, 5, 5, 5, 5, 5, 6)); f("VAZIO", rows(1, 6, 2, 6, 2, 6, 2, 6, 2, 1)); f("FORCA", rows(1, 7, 7, 7, 8, 8)); f("SUPER", rows(1, 10, 3, 3, 4, 4)); f("FUNDO", rows(12, 8, 11, 8, 11, 8, 11, 12))
+    slab = np.full((16, 16), 11, "u1")
+    for y in range(16): slab[y, max(4, 16 - max(0, y - 7)) if y > 7 else 16:] = 0
+    f("FAIXA", slab)
+    def shade(a, top, low, c): m = a == c; ys_ = np.nonzero(m.any(1))[0]; o = a.copy(); mid = (ys_[0] + ys_[-1]) / 2; yy_ = np.arange(len(a))[:, None]; o[m & (yy_ <= mid)] = top; o[m & (yy_ > mid)] = low; return o
+    ray = np.zeros((32, 32), "u1")                                  # the slanted sheet behind the clock
+    for y in range(27): s_ = round((13 - y) * .3); w0, w1 = (4, 27) if 6 <= y <= 20 else (2, 29); ray[y, max(0, w0 + s_):min(32, w1 + s_)] = 11 if y not in (0, 26) else 8
+    small = dict(T="111 010 010 010 010", I="1 1 1 1 1", M="10001 11011 10101 10001 10001", E="111 100 110 100 111", L="100 100 100 100 111", V="10001 10001 01010 01010 00100")
+    def tiny(t, w, c, e):                                           # letters of five lines, with an edge
+        m = np.zeros((16, w), bool); x = 1
+        for l in t: g_ = np.array([[int(v) for v in r_] for r_ in small[l].split()], bool); m[1:6, x:x + g_.shape[1]] = g_; x += g_.shape[1] + 1
+        o = np.zeros_like(m); [o.__ior__(np.roll(np.roll(m, a, 0), b, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]; return np.where(m, c, np.where(o, e, 0)).astype("u1")
+    lab_ = tiny("TIME", 16, 14, 12)[:7]; ray[1:8, 8:24] = np.where(lab_ > 0, lab_, ray[1:8, 8:24]); f("RAIO", ray); f("LEVEL", tiny("LEVEL", 32, 1, 12)); f("TEMPO", text("TEMPO!", 24, 96, 32, 3)); f("EMPATE", text("EMPATE", 23, 96, 32, 3))
+    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3)); f("LUTE", text("LUTE!", 26, 80, 32, 3)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 11, 32, 16, 7))
     def balls(a, b):                                               # rounds won: a ring, or a full one
         y, x = np.mgrid[0:16, 0:16]; o = np.zeros((16, 16), "u1")
         for cx, on in ((3.5, a), (11.5, b)): d = np.hypot(x - cx, (y - 4) * .85); o[d < 3.9] = 1; o[d < 2.7] = 3 if on else 9
@@ -155,8 +179,12 @@ def main():
     for i in "123": f("ROUND" + i, text("ROUND " + i, 21, 96, 32, 3))
     f("APERTE", text("APERTE UM GOLPE", 14, 128, 16, 1)); f("P1", text("1P", 12, 16, 16, 4))
     names4 = {}
-    for w in who4: n = NAME[w]; k = 2 if len(n) < 4 else 4; f("N_" + w.upper(), text(n, 12, 16 * k, 16, 1)); f("V_" + w.upper(), text(n + " VENCE!", 21 if k == 2 else 16, 128, 32, 3)); names4[w] = k
-    ds = [tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)]; put("T_DIG", b"".join(bytes([(t[2] // 256) << 4, (t[2] % 256 // 16) << 4 | t[1] // 16]) for t in ds)); sprite = {f"P_{n}": (t[2] % 256 // 16) << 4 | t[1] // 16 for n, t in hud.items()}; sprite.update({f"G_{n}": (t[2] // 256) << 4 for n, t in hud.items()}); fxn = list(cfg["anim"]["fx"])
+    for w in who4: n = NAME[w]; k = 2 if len(n) < 4 else 4; f("N_" + w.upper(), shade(slanted(n, 12, 16 * k, 16, 1), 10, 4, 1)); f("V_" + w.upper(), text(n + " VENCE!", 21 if k == 2 else 16, 128, 32, 3)); names4[w] = k
+    at2 = lambda L_: b"".join(bytes([(t[2] // 256) << 4, (t[2] % 256 // 16) << 4 | t[1] // 16]) for t in L_)
+    put("T_DIG", at2([tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)])); put("T_REL", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, k=.1), 3, 13, 1)) for i in range(10)])); put("T_NIV", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, 12), 14, 1, 1)) for i in range(4)]))
+    def visage(w_):                                                   # 22 x 27 dots of his standing pose, at the right of 32 x 32
+        ix = IX[w_, F4[w_][0]["parado"][0][0][0]][:27, FACES[w_]:FACES[w_] + 22]; o = np.zeros((32, 32), "u1"); o[:len(ix), 10:10 + ix.shape[1]] = ix; return o
+    put("T_CARA", at2([tile(visage(w_)) for w_ in who4])); put("T_VIDA", bytes(0 if not i else max(1, round(i * 85 / 104)) for i in range(105))); sprite = {f"P_{n}": (t[2] % 256 // 16) << 4 | t[1] // 16 for n, t in hud.items()}; sprite.update({f"G_{n}": (t[2] // 256) << 4 for n, t in hud.items()}); fxn = list(cfg["anim"]["fx"])
     put("T_WHO", b"".join((lab["T_P_" + w.upper()]).to_bytes(2, "little") + lab["T_A_" + w.upper()].to_bytes(2, "little") + bytes([sprite["G_N_" + w.upper()], sprite["P_N_" + w.upper()], names4[w], sprite["G_V_" + w.upper()], sprite["P_V_" + w.upper()], fxn.index("voo_" + w if "voo_" + w in fxn else "voo"), fxn.index("rajada_" + w if "rajada_" + w in fxn else "rajada"), PSET["fogo" if w == "ken" else "fx"], 0, 0, 0, 0]) for w in who4))
     # ---- the stage
     F, rate = cenario.load(f"{base}/{C['cenario']}"); P = [tuple(map(int, p.split(","))) for p in C["telhados"].split()]; line = cenario.roof_line(F[0], P, 4); hor = int(C["horizonte"]); chao = int(C["chao"]); roof = np.where(line < hor - 6, line - 4, line); far, mm = cenario.split(F, roof, hor)

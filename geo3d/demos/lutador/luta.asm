@@ -28,7 +28,10 @@ VDP_IND:    equ PORT_BASE + 3
 VDP_PORT4:  equ PORT_BASE + 4
 LIFEMAX:    equ 104
 SPLITNOP:   equ 0
-GAUGEMAX:   equ 64
+GAUGEMAX:   equ 192                 ; the Super's gauge: three levels
+NIVEL:      equ 64
+TEMPO:      equ 45                  ; blanks each unit of the clock lasts
+LMAX:       equ 85                  ; dots of a full life
 BODY:       equ 34              ; the fighters' bodies stay this far apart
 F_VOLTA:    equ 0
 F_SEGURA:   equ 1
@@ -261,10 +264,19 @@ mqpan:  equ 0xCF90                      ; 16 x 2: their registers 70h-7Fh and wh
 lalt:   equ 0xCF87                      ; pieces of the menus' music since the last page of a fighter
 opend:  equ 0xCF88                      ; 2: the list that waits its turn
 onow:   equ 0xCF86                      ; 1: somebody waits for the OPL4's memory
+tmr:    equ 0xCFB8                      ; the clock, 99-0,
+tmrc:   equ 0xCFB9                      ; blanks to its next step
+tmrs:   equ 0xCFBA                      ; and what the screen shows
+tover:  equ 0xCFBB                      ; the round ended by time: 1, 2 a draw
+lag1:   equ 0xCFBC                      ; 3: the life still in red, blanks before it goes, the life last seen
+lag2:   equ 0xCFBF                      ; 3
+bseen:  equ 0xCFC4                      ; 6: clock, lives, gauges as last seen; 1: the bars still move
+hudf:   equ 0xCFC2                      ; tables that lack all of the bars' sprites
 cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
 slots:  equ 0xCD0C                      ; 2: stages in the banks 12-13 and 14-15
 toff:   equ 0xD000                      ; 4096: offsets of the strips, 16 a camera
-NHUD:   equ 21
+NHUD:   equ 36
+NDYN:       equ 12              ; the first ones, which change
 HUDB:       equ NHUD * 8
 
         org 0x4000
@@ -1211,6 +1223,15 @@ sp_2:   call pump
 place:  ld a, (wn)
         or a
         ret z
+        add a, a                        ; 64 sprites and no more
+        add a, a
+        add a, a
+        ld hl, (satp)
+        add a, l
+        ld a, h
+        adc a, 0
+        cp (satbuf >> 8) + 2
+        ret nc
         ld a, (wy)
         ld (tpl), a
         ld a, (wy + 1)
@@ -1628,36 +1649,190 @@ sh_t:   db 1, 44, 8, 0x80, 0, G_SOMBRA, P_SOMBRA        ; half transparent
 
 ; ---------------------------------------------------------------- the bars
 ; the bars are the first NHUD sprites of satbuf; only what changes is written
-bars:   ld c, 0
-        ld a, (f1 + O_LIFE)             ; the life shrinks towards the middle
-        ld hl, satbuf + 1 * 8 + 6
-        call br_s
-        ld b, a
-        ld a, 14 + LIFEMAX
-        sub b
-        ld (satbuf + 1 * 8 + 4), a
+bars:   ld hl, bseen                    ; nothing changed: the usual case
+        ld a, (tmr)
+        cp (hl)
+        jr nz, ba_n
+        inc hl
+        ld a, (f1 + O_LIFE)
+        cp (hl)
+        jr nz, ba_n
+        inc hl
         ld a, (f2 + O_LIFE)
+        cp (hl)
+        jr nz, ba_n
+        inc hl
+        ld a, (f1 + O_GAUGE)
+        cp (hl)
+        jr nz, ba_n
+        inc hl
+        ld a, (f2 + O_GAUGE)
+        cp (hl)
+        jr nz, ba_n
+        inc hl
+        ld a, (hl)                      ; (a red part that goes, a full gauge)
+        or a
+        ret z
+ba_n:   ld a, (tmr)
+        ld (bseen), a
+        ld a, (f1 + O_LIFE)
+        ld (bseen + 1), a
+        ld b, a
+        ld a, (f2 + O_LIFE)
+        ld (bseen + 2), a
+        ld c, a
+        ld a, (f1 + O_GAUGE)
+        ld (bseen + 3), a
+        ld d, a
+        ld a, (f2 + O_GAUGE)
+        ld (bseen + 4), a
+        cp GAUGEMAX
+        ld e, 1
+        jr nc, ba_m
+        ld a, d
+        cp GAUGEMAX
+        jr nc, ba_m
+        ld a, (lag1)
+        cp b
+        jr nz, ba_m
+        ld a, (lag2)
+        cp c
+        jr nz, ba_m
+        dec e
+ba_m:   ld a, e
+        ld (bseen + 5), a
+        ld c, 0
+        ld a, (tmr)                     ; the clock
+        ld hl, tmrs
+        cp (hl)
+        jr z, ba_1
+        ld (hl), a
+        ld c, 0xFF
+ba_0:   inc c
+        sub 10
+        jr nc, ba_0
+        add a, 10
+        ld de, satbuf + 1 * 8 + 5
+        call br_d
+        ld a, c
+        ld de, satbuf + 0 * 8 + 5
+        call br_d
+        ld c, 1
+ba_1:   ld a, (f1 + O_LIFE)             ; the life shrinks towards the middle, red for a while
+        ld hl, lag1
+        call br_l
+        ld a, d
         ld hl, satbuf + 2 * 8 + 6
+        call br_x
+        ld a, e
+        ld hl, satbuf + 4 * 8 + 6
+        call br_x
+        ld a, (f2 + O_LIFE)
+        ld hl, lag2
+        call br_l
+        ld a, d
+        ld hl, satbuf + 3 * 8 + 6
+        call br_s
+        ld a, e
+        ld hl, satbuf + 5 * 8 + 6
         call br_s
         ld a, (f1 + O_GAUGE)
-        ld hl, satbuf + 7 * 8 + 6
+        ld hl, satbuf + 10 * 8 + 6
+        ld de, satbuf + 8 * 8 + 5
         call br_g
+        ld a, (satbuf + 10 * 8 + 6)
+        ld b, a
+        ld a, 113
+        sub b
+        ld (satbuf + 10 * 8 + 4), a
         ld a, (f2 + O_GAUGE)
-        ld hl, satbuf + 8 * 8 + 6
+        ld hl, satbuf + 11 * 8 + 6
+        ld de, satbuf + 9 * 8 + 5
         call br_g
         ld a, (wins1)
         ld hl, vit_1
-        ld de, satbuf + 19 * 8 + 5
+        ld de, satbuf + 6 * 8 + 5
         call br_v
         ld a, (wins2)
         ld hl, vit_2
-        ld de, satbuf + 20 * 8 + 5
+        ld de, satbuf + 7 * 8 + 5
         call br_v
         ld a, c
         or a
         ret z
         ld a, 2                         ; both tables need it
         ld (hudd), a
+        ret
+; the digit A of the clock to the sprite DE
+br_d:   ld l, a
+        ld h, 0
+        add hl, hl
+        push de
+        ld de, T_REL
+        add hl, de
+        pop de
+        ld a, (hl)
+        ld (de), a
+        inc hl
+        inc de
+        inc de
+        ld a, (hl)
+        ld (de), a
+        ret
+; the life A, HL -> its red part -> D, E = dots of both
+br_l:   ld b, a
+        inc hl
+        inc hl
+        cp (hl)
+        ld (hl), a
+        dec hl
+        jr z, bv_1
+        ld (hl), 40                     ; a blow: the red waits
+bv_1:   ld a, (hl)
+        or a
+        jr z, bv_2
+        dec (hl)
+        dec hl
+        jr bv_3
+bv_2:   dec hl
+        ld a, (frame)                   ; two dots every four pictures
+        and 3
+        jr nz, bv_3
+        ld a, (hl)
+        cp b
+        jr z, bv_3
+        jr c, bv_3
+        dec (hl)
+        dec (hl)
+bv_3:   ld a, (hl)
+        cp b
+        jr nc, bv_4
+        ld a, b
+        ld (hl), a
+bv_4:   call bl_w
+        ld e, a
+        ld a, b
+        call bl_w
+        ld d, a
+        ret
+bl_w:   push hl
+        push de
+        ld e, a
+        ld d, 0
+        ld hl, T_VIDA
+        add hl, de
+        ld a, (hl)
+        pop de
+        pop hl
+        ret
+; the width A of a bar that ends at 113, HL -> its MGX
+br_x:   ld b, a
+        call br_s
+        ld a, 113
+        sub b
+        dec hl
+        dec hl
+        ld (hl), a
         ret
 ; the balls of A rounds won
 br_v:   push bc
@@ -1694,20 +1869,63 @@ br_s:   cp (hl)
         ld (hl), 220
         pop hl
         ret
-br_g:   push af
-        or a
-        jr z, bg_1
-        push hl
-        ld de, 0 - 6
-        add hl, de
-        ld (hl), 205
-        pop hl
-bg_1:   call br_s
+; the gauge A: its level to the sprite DE, what it has of the next one to HL
+br_g:   push hl
+        ld b, 0
+        cp GAUGEMAX
+        jr c, bg_1
+        ld b, 3
+        ld a, 88                        ; all of it
+        jr bg_4
+bg_1:   cp NIVEL
+        jr c, bg_3
+        sub NIVEL
+        inc b
+        jr bg_1
+bg_3:   push bc
+        ld b, a                         ; 64 -> 88
+        srl a
+        srl a
+        ld c, a
+        srl a
+        add a, c
+        add a, b
+        pop bc
+bg_4:   push af
+        ld a, b
+        add a, a
+        ld l, a
+        ld h, 0
+        push bc
+        ld bc, T_NIV
+        add hl, bc
+        pop bc
+        ld a, (hl)
+        ld (de), a
         inc hl
-        pop af
-        cp GAUGEMAX                     ; full: it blinks
+        inc de
+        inc de
+        ld a, (de)
+        cp (hl)
+        jr z, bg_5
+        ld a, (hl)
+        ld (de), a
+        ld c, 1
+bg_5:   pop af
+        pop hl
+        or a
+        jr z, bg_6
+        ld de, 0 - 6
+        push hl
+        add hl, de
+        ld (hl), 197
+        pop hl
+bg_6:   call br_s
+        inc hl
+        ld a, b
+        cp 3                            ; full: it blinks
         ld b, P_FORCA
-        jr c, bg_2
+        jr nz, bg_2
         ld a, (frame)
         and 8
         jr z, bg_2
@@ -1730,12 +1948,14 @@ hi_i:   push bc
         dec a
         ld (de), a                      ; Y
         inc de
-        xor a
-        ld (de), a
-        inc de
         inc hl
         ld c, (hl)
         inc hl
+        ld a, (hl)
+        and 32                          ; 32 lines: a tall one
+        add a, a
+        ld (de), a
+        inc de
         ld a, (hl)
         ld (de), a                      ; lines
         inc de
@@ -1761,19 +1981,33 @@ hi_i:   push bc
         pop bc
         djnz hi_i
         ld a, 2
-        ld (hudd), a
+        ld (hudf), a
+        ld a, 0xFF
+        ld (tmrs), a
+        ld (bseen), a
         ret
-hud0:   db 120, 9, 16, 16, 0, G_KOM, P_KOM
-        db 14, 12, 1, 8, 0, G_CHEIO, P_CHEIO
-        db 138, 12, 1, 8, 0, G_CHEIO, P_CHEIO
-        db 14, 12, LIFEMAX, 8, 0, G_VAZIO, P_VAZIO
-        db 138, 12, LIFEMAX, 8, 0, G_VAZIO, P_VAZIO
-        db 13, 11, LIFEMAX + 2, 10, 0, G_BRANCO, P_BRANCO
-        db 137, 11, LIFEMAX + 2, 10, 0, G_BRANCO, P_BRANCO
-        db 14, 206, 1, 4, 0, G_FORCA, P_FORCA
-        db 178, 206, 1, 4, 0, G_FORCA, P_FORCA
-        db 13, 205, GAUGEMAX + 2, 6, 0, G_FUNDO, P_FUNDO
-        db 177, 205, GAUGEMAX + 2, 6, 0, G_FUNDO, P_FUNDO
+hud0:   db 115, 10, 16, 16, 0, 0, 0             ; the clock
+        db 125, 10, 16, 16, 0, 0, 0
+        db 28, 15, 1, 8, 0, G_CHEIO, P_CHEIO
+        db 143, 15, 1, 8, 0, G_CHEIO, P_CHEIO
+        db 28, 15, 1, 8, 0, G_FALTA, P_FALTA
+        db 143, 15, 1, 8, 0, G_FALTA, P_FALTA
+        db 94, 26, 16, 16, 0, G_VIT0, P_VIT0
+        db 146, 26, 16, 16, 0, G_VIT0, P_VIT0
+        db 8, 193, 16, 16, 0, 0, 0              ; the levels
+        db 232, 193, 16, 16, 0, 0, 0
+        db 26, 198, 1, 6, 0, G_FORCA, P_FORCA
+        db 143, 198, 1, 6, 0, G_FORCA, P_FORCA
+        db 112, 2, 16, 32, 0, G_RAIO, P_RAIO    ; from here on nothing changes in a round
+        db 128, 2, 16, 32, 0, G_RAIO, P_RAIO + 1
+        db 24, 9, 16, 32, 0x10 + PS_RYU, 0, 0   ; the portraits
+        db 8, 9, 16, 32, 0x10 + PS_RYU, 0, 0
+        db 216, 9, 16, 32, PS_KEN, 0, 0
+        db 232, 9, 16, 32, PS_KEN, 0, 0
+        db 27, 14, LMAX + 2, 10, 0, G_VAZIO, P_VAZIO
+        db 142, 14, LMAX + 2, 10, 0, G_VAZIO, P_VAZIO
+        db 8, 15, 62, 21, 0, G_FAIXA, P_FAIXA
+        db 186, 15, 62, 21, 0x10, G_FAIXA, P_FAIXA
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0    ; (the names: hname)
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
@@ -1782,8 +2016,12 @@ hud0:   db 120, 9, 16, 16, 0, G_KOM, P_KOM
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
         db 12, 22, 16, 16, 0, G_VIT0, P_VIT0
-        db 100, 24, 16, 16, 0, G_VIT0, P_VIT0
-        db 140, 24, 16, 16, 0, G_VIT0, P_VIT0
+        db 25, 205, 16, 16, 0, G_LEVEL, P_LEVEL
+        db 41, 205, 16, 16, 0, G_LEVEL, P_LEVEL + 1
+        db 211, 205, 16, 16, 0, G_LEVEL, P_LEVEL
+        db 227, 205, 16, 16, 0, G_LEVEL, P_LEVEL + 1
+        db 24, 197, 90, 8, 0, G_FUNDO, P_FUNDO
+        db 142, 197, 90, 8, 0, G_FUNDO, P_FUNDO
 
 ; "n HITS", "K.O.", "SUPER!"
 words:  ld ix, f1
@@ -1796,6 +2034,13 @@ words:  ld ix, f1
         or a
         jr z, wd_1
         ld hl, wd_ko
+        ld a, (tover)
+        or a
+        jr z, wd_2
+        ld hl, wd_tp
+        dec a
+        jr z, wd_2
+        ld hl, wd_em
         jr wd_2
 wd_1:   ld a, (champt)
         or a
@@ -1841,6 +2086,10 @@ wd_2:   ld de, wx
         jp place
 wd_ko:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_KO, P_KO
+wd_tp:  dw 80, 78
+        db 6, 16, 32, 0, 0x40, G_TEMPO, P_TEMPO
+wd_em:  dw 80, 78
+        db 6, 16, 32, 0, 0x40, G_EMPATE, P_EMPATE
 wd_r1:  dw 80, 78
         db 6, 16, 32, 0, 0x40, G_ROUND1, P_ROUND1
 wd_r2:  dw 80, 78
@@ -1857,7 +2106,7 @@ hits:   ld a, (ix + O_CTIME)
         or a
         ret z
         ld (wx), hl
-        ld hl, 43
+        ld hl, 58
         ld (wy), hl
         ld hl, hi_t
         ld de, wn
@@ -1913,43 +2162,51 @@ attributes:
         ld a, 8
         ld b, 14
         call wregi
-        ld de, satbuf
-        ld hl, hudd
+        ld hl, hudf
         ld a, (hl)
         or a
-        jr z, at_0
+        jr z, at_1
         dec (hl)
-        ld a, (hid)
-        rlca
-        or 0x40
+        ld hl, satbuf
         jr at_3
-at_0:   ld e, HUDB                      ; (satbuf is on a page)
-        ld a, (hid)
+at_1:   ld hl, hudd
+        ld a, (hl)
+        or a
+        jr z, at_2
+        dec (hl)
+        ld hl, satbuf
+        ld de, NDYN * 8
+        call at_4
+at_2:   ld hl, satbuf + HUDB            ; what follows the bars
+at_3:   ex de, hl
+        ld hl, (satp)
+        or a
+        sbc hl, de
+        ex de, hl
+; DE bytes at HL, which is in satbuf, to their place
+at_4:   ld a, (hid)
         rlca
         or 0x40
-at_3:   ld b, a
-        ld a, e
+        add a, h
+        sub satbuf >> 8
+        ld b, a
+        ld a, l
         di
         out (VDP_CTRL), a
         ld a, b
         out (VDP_CTRL), a
         ei
-        ld hl, (satp)
-        push de
-        or a
-        sbc hl, de
-        ld b, l
-        ld a, h
-        pop hl
+        ld b, e
         ld c, VDP_DATA
         inc b
         dec b
-        jr z, at_2
-at_1:   otir
-at_2:   or a
+        jr z, at_6
+at_5:   otir
+at_6:   ld a, d
+        or a
         ret z
-        dec a
-        jr at_1
+        dec d
+        jr at_5
 
 ; ---------------------------------------------------------------- sound
 ; A = effect (1 ...), on the next of the three channels
@@ -2841,6 +3098,30 @@ who_at: add a, a
         ld de, T_WHO
         add hl, de
         ret
+; the face of the fighter A in two of them, DE -> the first one's page
+hface:  add a, a
+        ld l, a
+        ld h, 0
+        push de
+        ld de, T_CARA
+        add hl, de
+        pop de
+        ld b, (hl)
+        inc hl
+        ld c, (hl)
+        ex de, hl
+        ld de, 6
+        ld (hl), b
+        inc hl
+        inc hl
+        ld (hl), c
+        add hl, de
+        ld (hl), b
+        inc hl
+        inc hl
+        inc c
+        ld (hl), c
+        ret
 ; the name of the fighter A in four HUD sprites, DE -> the first one's Y; C = 0 on the left, 1 on the right
 hname:  push de
         call who_at
@@ -2857,21 +3138,21 @@ hname:  push de
         inc hl
         ld b, (hl)                      ; sprites it needs
         dec c
-        ld c, 12
+        ld c, 8
         jr nz, hn_1
-        ld a, b                         ; on the right it ends at 244
+        ld a, b                         ; on the right it ends at 248
         add a, a
         add a, a
         add a, a
         add a, a
         neg
-        add a, 244
+        add a, 248
         ld c, a
 hn_1:   ex de, hl
         ld d, 4
 hn_2:   ld a, b
         or a
-        ld a, 21
+        ld a, 40
         jr nz, hn_3
         ld a, 220                       ; not this one
         inc b
@@ -3058,7 +3339,7 @@ edge:   ld c, a
 
 msprites:
         ld a, 2                         ; the whole table, every time
-        ld (hudd), a
+        ld (hudf), a
         ld hl, satbuf
         ld (satp), hl
         ld a, (mode)
@@ -3078,7 +3359,7 @@ ms_1:   dec a
         ld a, (mtimer)
         and 8
         jr z, ms_2
-        ld hl, G_CHEIO * 256 + P_CHEIO
+        ld hl, G_AMAR * 256 + P_AMAR
 ms_2:   ld a, 3
         call frame4
         jp sp_2
@@ -3088,7 +3369,7 @@ ms_b:   db BX1, BY1, BW1, BH1, BX2, BY2, BW2, BH2, BX3, BY3, BW3, BH3, BX4, BY4,
 ms_f:   ld a, (conf1)                   ; fighters: red frame, cyan frame inside
         ld c, a
         ld a, (who1)
-        ld hl, G_VAZIO * 256 + P_VAZIO
+        ld hl, G_VERM * 256 + P_VERM
         ld de, 3 * 256 + 0
         call cursor
         ld a, (aion)                    ; the second one waits for the first
@@ -3099,7 +3380,7 @@ ms_f:   ld a, (conf1)                   ; fighters: red frame, cyan frame inside
 ms_3:   ld a, (conf2)
         ld c, a
         ld a, (who2)
-        ld hl, G_FORCA * 256 + P_FORCA
+        ld hl, G_CIANO * 256 + P_CIANO
         ld de, 3 * 256 + 3
         call cursor
 ms_4:   ld a, (who1)
@@ -3699,14 +3980,32 @@ reset:  ld hl, objs
         ldir
         call dress
         call hudinit
-        ld a, (who1)                    ; their names
-        ld de, satbuf + 11 * 8
+        ld a, (who1)                    ; their names and faces
+        ld de, satbuf + 22 * 8
         ld c, 0
         call hname
         ld a, (who2)
-        ld de, satbuf + 15 * 8
+        ld de, satbuf + 26 * 8
         ld c, 1
         call hname
+        ld a, (who1)
+        ld de, satbuf + 14 * 8 + 5
+        call hface
+        ld a, (who2)
+        ld de, satbuf + 16 * 8 + 5
+        call hface
+        ld a, 99
+        ld (tmr), a
+        ld a, TEMPO
+        ld (tmrc), a
+        ld hl, LIFEMAX                  ; (and no wait)
+        ld (lag1), hl
+        ld (lag2), hl
+        ld a, l
+        ld (lag1 + 2), a
+        ld (lag2 + 2), a
+        xor a
+        ld (tover), a
         ld hl, (stx1)
         ld (f1 + O_X), hl
         ld hl, (stx2)
@@ -3731,8 +4030,28 @@ reset:  ld hl, objs
         ld (introt), a
         ret
 
+; time is over: the one with more life won the round
+timeup: ld hl, tover
+        inc (hl)
+        ld a, 200                       ; (after the voice's "K.O.")
+        ld (kot), a
+        ld a, (f2 + O_LIFE)
+        ld b, a
+        ld a, (f1 + O_LIFE)
+        cp b
+        jr z, tu_1
+        ld hl, wins1
+        jr nc, tu_2
+        ld hl, wins2
+        jr tu_2
+tu_1:   ld hl, tover                    ; a draw: the round again
+tu_2:   inc (hl)
+        ret
 ; the round is over: two won, and it is the match
-over:   ld ix, f1
+over:   ld a, (tover)
+        cp 2
+        jp z, reset
+        ld ix, f1
         ld a, (wins1)
         cp 2
         jr z, ov_1
@@ -4006,7 +4325,18 @@ it_3:
         ld (pads + 2), a
         ld (pads + 4), a
         ld (pads + 6), a
-lg_5:
+        jr lg_6
+lg_5:   ld a, (kot)
+        or a
+        jr nz, lg_6
+        ld hl, tmrc
+        dec (hl)
+        jr nz, lg_6
+        ld (hl), TEMPO
+        dec hl
+        dec (hl)
+        call z, timeup
+lg_6:
         ld ix, f1
         call against
         ld iy, f2
@@ -4369,10 +4699,25 @@ winner: call flags
         ld a, (ix + O_LIFE)
         or a
         ret z
-        ld a, AN_VITORIA
+        ld a, (tover)                   ; by time: the one with more life, nobody in a draw
+        or a
+        jr z, wi_1
+        dec a
+        ret nz
+        ld a, (f1 + O_LIFE)
+        ld b, a
+        ld a, (f2 + O_LIFE)
+        cp b
+        jr nc, wi_2
+        ld a, b
+wi_2:   cp (ix + O_LIFE)
+        ret nz
+wi_1:   ld a, AN_VITORIA
         jp start
-; the Super: with the gauge full
-super:  ld (ix + O_GAUGE), 0
+; the Super: with a level of the gauge
+super:  ld a, (ix + O_GAUGE)            ; a level of the gauge
+        sub NIVEL
+        ld (ix + O_GAUGE), a
         ld a, 48
         ld (superf), a
         ld (superw), ix
@@ -4429,7 +4774,7 @@ pl_u:   ld a, (ix + O_ANIM)
         ld c, 3
         jr pl_2
 pl_s:   ld a, (ix + O_GAUGE)
-        cp GAUGEMAX
+        cp NIVEL
         ret c
         jp super
 ; guarding: until he lets go or the danger is over
@@ -4792,7 +5137,7 @@ rb_4:   call flags
         dec (hl)
         ret
 rb_2:   ld a, (ix + O_GAUGE)
-        cp GAUGEMAX
+        cp NIVEL
         jp nc, super
         ld a, (aipos)
         ld e, a

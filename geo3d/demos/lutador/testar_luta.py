@@ -26,7 +26,7 @@ proc foto {i {n 0}} {
 if {![debug read memory 0xC006]} { if {$n < 14} { k 0 0.04 8 1; after time 0.28 "foto $i [expr {$n+1}]" } else { puts stderr "SEM PAUSA $i"; set ::throttle off }; return }
 set ::throttle on; after time 0.12 "assenta $i $n" }
 proc assenta {i n} { if {![debug read memory 0xC006]} { foto $i [expr {$n+1}]; return }; tira $i; set ::throttle off; k 0.05 0.04 8 1 }
-proc tira {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x180]; close $o; screenshot -raw [pwd]/f_$i.png }
+proc tira {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x1000]; close $o; screenshot -raw [pwd]/f_$i.png }
 proc go {} { if {$::go || [machine_info time] < 4} return; if {[debug read memory 0xC163] == 4 && [debug read memory 0xCF41] < 10} return; set ::go 1
 debug write memory 0xC180 0; debug write memory 0xC1A0 0; debug write memory 0xC165 QUEM1; debug write memory 0xC166 QUEM2; debug write memory 0xC167 QUEM3; debug write memory 0xC164 4; luta }
 proc luta {} { if {[debug read memory 0xC163] != 3 || [debug read memory 0xC16B]} { after time 0.05 luta; return }
@@ -54,7 +54,7 @@ class Scene:
         done = np.zeros((212, 256), bool); im = s.im; out = im.copy()
         for x, y, ix, ps, tp in s.L:
             for i in range(0, ix.shape[1], 16 if ix.shape[1] % 16 == 0 and tp != 2 and ix.shape[0] not in (4, 6, 8, 10) else 999):
-                if x + i < 256 and x + i + 16 > 0: s.n[max(0, y):max(0, min(212, y + (128 if ps in (2, 4, 5) else ix.shape[0])))] += 1
+                if x + i < 256 and x + i + 16 > 0: s.n[max(0, y):max(0, min(212, y + (128 if ps in (2, 4, 5) and ix.shape[0] > 32 else ix.shape[0])))] += 1
             yy, xx = np.nonzero(ix); c = ix[yy, xx]; yy, xx = yy + y, xx + x; k = (yy >= 0) & (yy < 212) & (xx >= 0) & (xx < 256); yy, xx, c = yy[k], xx[k], c[k]; k = ~done[yy, xx]; yy, xx, c = yy[k], xx[k], c[k]; f = tp / 4
             out[yy, xx] = C(ps * 16 + c) * (1 - f) + im[yy, xx] * f; done[yy, xx] = True
         out[:, :8] = 0; return out
@@ -79,18 +79,26 @@ for i in range(N):
         for j, y in enumerate(ys): bg[y:y + ST] = full[y:y + ST, o[2 + j]:o[2 + j] + 256][:212 - y]
     for alt in (1, 2, 3):                                                # a full gauge blinks every 8 pictures; the one on show was drawn 1 to 3 pictures ago
         s = Scene(bg); fg = {k: m[0x80 + 32 * j:][:32] for j, k in enumerate(("ryu", "ken", "s1", "s2", "e1", "e2", "e3"))}; r_, k_ = fg["ryu"], fg["ken"]; one = lambda x, y, w, h, nm, pt=16: s.add(x, y, tile(nm, 16, pt), 0, 0, w, h)
-        s.add(120, 9, tile("KOM", 16, 16), 0); one(118 - r_[13], 12, r_[13], 8, "CHEIO"); one(138, 12, k_[13], 8, "CHEIO"); one(14, 12, 104, 8, "VAZIO"); one(138, 12, 104, 8, "VAZIO"); one(13, 11, 106, 10, "BRANCO"); one(137, 11, 106, 10, "BRANCO")
-        for x, q in ((14, r_), (178, k_)): one(x, 206, q[14], 4, "SUPER" if q[14] >= 64 and (m[1] - alt) & 8 else "FORCA")
-        one(13, 205, 66, 6, "FUNDO"); one(177, 205, 66, 6, "FUNDO"); N_ = E["quem"]; W_ = [32 if len(q_) < 4 else 64 for q_ in E["nome"]]; s.add(12, 22, tile("N_" + N_[WHO[0]], W_[WHO[0]], 16), 0); s.add(244 - W_[WHO[1]], 22, tile("N_" + N_[WHO[1]], W_[WHO[1]], 16), 0); s.add(100, 24, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(140, 24, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
+        tb = lambda n_, k_: (lambda p: S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:, (p[1] & 15) * 16:])(g(n_)[2 * k_:]); lv = g("T_VIDA"); tm = int(m[0xFB8]); la, lb = (lv[min(104, m[a_] + (0, 2, 1)[alt - 1] * (m[a_] >= q_[13]))] for a_, q_ in ((0xFBC, r_), (0xFBF, k_))); va, vb = lv[r_[13]], lv[k_[13]]
+        s.add(115, 10, tb("T_REL", tm // 10)[:16, :16], 0); s.add(125, 10, tb("T_REL", tm % 10)[:16, :16], 0); one(113 - va, 15, va, 8, "CHEIO"); one(143, 15, vb, 8, "CHEIO"); one(113 - la, 15, la, 8, "FALTA"); one(143, 15, lb, 8, "FALTA")
+        s.add(94, 26, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(146, 26, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
+        for x, q in ((8, r_), (232, k_)): s.add(x, 193, tb("T_NIV", min(3, q[14] // 64))[:16, :16], 0)
+        for x, q in ((0, r_), (143, k_)): v_ = q[14] % 64; v_ = 88 if q[14] >= 192 else v_ + v_ // 4 + v_ // 8; one(x or 113 - v_, 198, v_, 6, "SUPER" if q[14] >= 192 and (m[1] - alt) & 8 else "FORCA")
+        s.add(112, 2, tile("RAIO", 32, 32), 0); s.add(8, 9, tb("T_CARA", WHO[0])[:32, :32], E["PS_RYU"], mir=1); s.add(216, 9, tb("T_CARA", WHO[1])[:32, :32], E["PS_KEN"])
+        for x in (27, 142): one(x, 14, 87, 10, "VAZIO")
+        s.add(8, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21); s.add(186, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21, mir=1); N_ = E["quem"]; W_ = [32 if len(q_) < 4 else 64 for q_ in E["nome"]]; s.add(8, 41, tile("N_" + N_[WHO[0]], W_[WHO[0]], 16), 0); s.add(248 - W_[WHO[1]], 41, tile("N_" + N_[WHO[1]], W_[WHO[1]], 16), 0)
+        for x in (25, 211): s.add(x, 205, tile("LEVEL", 32, 16), 0)
+        for x in (24, 142): one(x, 197, 90, 8, "FUNDO")
         def obj(q, who):
             t = g("T_A_" + who)[8 * q[3]:]; k = g("T_STEP")[5 * (t[2] + 256 * t[3] + q[4]):]; b, sx, y0, y1, w, h, ax, ay = map(int, g("T_P_" + who)[8 * k[0]:][:8]); dx, dy = s8(k[1]), s8(k[2]); X = int(q[0] + 256 * q[1] - cam); mir = int(q[2])
             ix = (S4[2] if who == "FX" else PO[E["quem"].index(who)])[y0 + 256 * y1 + (0 if who == "FX" else 2048 * b):][:h, sx:sx + w]; seen.add((who, int(q[3]))); s.add(X + dx - (w - 1 - ax) if mir else X - dx - ax, FEET + dy + s8(q[11]) - ay, ix, 5 if q[18] else int(q[21]) & 15, int(q[21]) >> 6, mir=mir)
         for k in ("e1", "e2", "e3"): fg[k][10] and obj(fg[k], "FX")
         for x, q in ((14, r_), (164, k_)):
             if q[16]:
-                for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 44, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
-                s.add(x + 4, 44, tile("HITS", 48, 16), 0)
-        if m[0x22]: s.add(88, 79, tile("KO", 80, 32), 0)
+                for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 59, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
+                s.add(x + 4, 59, tile("HITS", 48, 16), 0)
+        if m[0x22] and m[0xFBB]: s.add(80, 79, tile("TEMPO" if m[0xFBB] == 1 else "EMPATE", 96, 32), 0)
+        elif m[0x22]: s.add(88, 79, tile("KO", 80, 32), 0)
         elif ch: s.add(64, 49, tile("V_" + N_[WHO[0 if m[0x7C] == 2 else 1]], 128, 32), 0)
         elif m[0x66] > 50: s.add(80, 79, tile(f"ROUND{m[0x7E]}", 96, 32), 0)
         elif m[0x66]: s.add(88, 79, tile("LUTE", 80, 32), 0)
