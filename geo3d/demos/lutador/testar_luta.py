@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", "24"])[2] or 24) if len(sys.argv) > 2 else 24; D = os.path.dirname(os.path.abspath(__file__)) + "/out/luta"; T = D + "/teste" + port; os.makedirs(T, exist_ok=True)
 E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); g = lambda n: B[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int)
-L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {b: d4(b) for b in (2, 3, 4, 10, 11)}; AR = np.load(D + "/arenas.npz"); NW, NS = E["NWHO"], E["NSTAGE"]; ROM = open(f"{D}/LUTA_{port}.ROM", "rb").read(); SB = lambda s: np.frombuffer(ROM[(E["STAGEBANK"] + s) * 0x4000:][:0x4000], "u1").astype(int)      # a stage: numbers, 160 colours, offsets
+L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {2: d4(2)}; PZ = np.load(D + "/poses.npz"); PO = {i: np.stack([PZ[str(i)] >> 4, PZ[str(i)] & 15], -1).reshape(4096, 256) for i in range(E["NWHO"])}; AR = np.load(D + "/arenas.npz"); NW, NS = E["NWHO"], E["NSTAGE"]; ROM = open(f"{D}/LUTA_{port}.ROM", "rb").read(); SB = lambda s: np.frombuffer(ROM[(E["STAGEBANK"] + s) * 0x4000:][:0x4000], "u1").astype(int)      # a stage: numbers, 160 colours, offsets
 rnd = random.Random(int(os.environ.get("SEED", 11))); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80), (3, 2)] + ([(3, 0x80), (4, 2), (3, 0x40), (4, 1), (5, 4), (4, 0x10), (5, 0x40), (3, 0x20), (4, 0x20)] if os.environ.get("DOIS") else [])
 t = 0; ev = []; WHO = [int(c) for c in os.environ.get("QUEM", f"{rnd.randrange(NW)}{rnd.randrange(NW)}{rnd.randrange(NS)}")]          # first, second fighter, stage
 for i in range(N):
@@ -27,7 +27,7 @@ if {![debug read memory 0xC006]} { if {$n < 14} { k 0 0.04 8 1; after time 0.28 
 set ::throttle on; after time 0.12 "assenta $i $n" }
 proc assenta {i n} { if {![debug read memory 0xC006]} { foto $i [expr {$n+1}]; return }; tira $i; set ::throttle off; k 0.05 0.04 8 1 }
 proc tira {i} { set o [open e_$i.bin w]; fconfigure $o -translation binary; puts -nonewline $o [debug read_block memory 0xC000 0x180]; close $o; screenshot -raw [pwd]/f_$i.png }
-proc go {} { if {$::go || [machine_info time] < 4} return; if {[debug read memory 0xC163] == 4 && [debug read memory 0xCF41] < 29} return; set ::go 1
+proc go {} { if {$::go || [machine_info time] < 4} return; if {[debug read memory 0xC163] == 4 && [debug read memory 0xCF41] < 10} return; set ::go 1
 debug write memory 0xC180 0; debug write memory 0xC1A0 0; debug write memory 0xC165 QUEM1; debug write memory 0xC166 QUEM2; debug write memory 0xC167 QUEM3; debug write memory 0xC164 4; luta }
 proc luta {} { if {[debug read memory 0xC163] != 3 || [debug read memory 0xC16B]} { after time 0.05 luta; return }
 catch { set ::videosource V9968 }
@@ -84,7 +84,7 @@ for i in range(N):
         one(13, 205, 66, 6, "FUNDO"); one(177, 205, 66, 6, "FUNDO"); N_ = E["quem"]; W_ = [32 if len(q_) < 4 else 64 for q_ in E["nome"]]; s.add(12, 22, tile("N_" + N_[WHO[0]], W_[WHO[0]], 16), 0); s.add(244 - W_[WHO[1]], 22, tile("N_" + N_[WHO[1]], W_[WHO[1]], 16), 0); s.add(100, 24, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(140, 24, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
         def obj(q, who):
             t = g("T_A_" + who)[8 * q[3]:]; k = g("T_STEP")[5 * (t[2] + 256 * t[3] + q[4]):]; b, sx, y0, y1, w, h, ax, ay = map(int, g("T_P_" + who)[8 * k[0]:][:8]); dx, dy = s8(k[1]), s8(k[2]); X = int(q[0] + 256 * q[1] - cam); mir = int(q[2])
-            ix = S4[2 if who == "FX" else b][y0 + 256 * y1:][:h, sx:sx + w]; seen.add((who, int(q[3]))); s.add(X + dx - (w - 1 - ax) if mir else X - dx - ax, FEET + dy + s8(q[11]) - ay, ix, 5 if q[18] else int(q[21]) & 15, int(q[21]) >> 6, mir=mir)
+            ix = (S4[2] if who == "FX" else PO[E["quem"].index(who)])[y0 + 256 * y1 + (0 if who == "FX" else 2048 * b):][:h, sx:sx + w]; seen.add((who, int(q[3]))); s.add(X + dx - (w - 1 - ax) if mir else X - dx - ax, FEET + dy + s8(q[11]) - ay, ix, 5 if q[18] else int(q[21]) & 15, int(q[21]) >> 6, mir=mir)
         for k in ("e1", "e2", "e3"): fg[k][10] and obj(fg[k], "FX")
         for x, q in ((14, r_), (164, k_)):
             if q[16]:

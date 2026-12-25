@@ -88,13 +88,14 @@ def main():
     def put(n, d): lab[n] = 0x8000 + len(b1); b1.extend(d)
     def dots4(b, x, y, a):                                          # a picture of 4 bits a dot, 256 dots a line; x even
         a = np.pad(a, ((0, 0), (0, a.shape[1] & 1))); L = V[b].reshape(2048, 128); L[y:y + a.shape[0], x // 2:(x + a.shape[1]) // 2] = a[:, 0::2] << 4 | a[:, 1::2]
-    # ---- fighters: banks 3 on, 16-dot columns, copied to the sprite sheet when shown
-    shelf = [3, 0, 0, 0]; POSES = [3, 4, 10, 11]
-    def place(ix):
-        b, y, x, sh = shelf; h, w = ix.shape
-        if x + w > 256: y += sh; x = sh = 0
-        if y + h > 2048: assert b != POSES[-1], "poses demais para a VRAM"; b = POSES[POSES.index(b) + 1]; x = y = sh = 0
-        dots4(b, x, y, ix); shelf[:] = [b, y, x + w, max(sh, h)]; return b, x, y
+    # ---- fighters: a bank each, wherever he is loaded; 16-dot columns, copied to the sprite sheet when shown
+    PV = {}; shelf = [None, 0, []]                                  # whose, where the next row begins, rows: line, height, dots used
+    def place(ix):                                                  # (the tallest come first: any row with room will do)
+        w_, y, rows = shelf; h, w = ix.shape; q = next((q for q in rows if q[2] + w <= 256 and q[1] >= h), None)
+        if q is None:
+            if y < 2048 < y + h: y = 2048                          # not across the banks
+            q = [y, h, 0]; rows.append(q); shelf[1] = y + h
+        assert shelf[1] <= 4096, f"{w_}: poses demais para dois bancos"; y, _, x = q; q[2] += w; PV[w_][y:y + h, x // 2:(x + w) // 2] = ix[:, 0::2] << 4 | ix[:, 1::2]; return y // 2048, x, y % 2048
     # ---- the sprite sheet: bank 2, lines 0-255 the fighters' slots, 256-1023 the rest, 16 x 16 tiles
     grid = np.zeros((64, 16), bool); grid[:16] = 1
     def tile(ix):                                                   # -> sz, x, y, columns; the height rounded to 16, 32, 64
@@ -104,10 +105,6 @@ def main():
             for tx in range(0, 17 - c):
                 if not grid[ty:ty + hh, tx:tx + c].any(): grid[ty:ty + hh, tx:tx + c] = 1; dots4(2, tx * 16, ty * 16, ix); return sz, tx * 16, ty * 16, c
         sys.exit("folha de sprites cheia")
-    def wall():                                                     # what comes next loads apart: from a new page of 16 KB
-        shelf[1:] = [-(-(shelf[1] + shelf[3]) // 128) * 128, 0, 0]
-        if shelf[1] >= 2048: shelf[:2] = [POSES[POSES.index(shelf[0]) + 1], 0]
-        return shelf[0] * 2048 + shelf[1]
     look = {}; steps = b""; W16 = lambda a: np.pad(a, ((0, 0), (0, -a.shape[1] % 16))); gen = {1000: star(16, 2, 8, 9, (4, 3, 1)), 1001: star(32, 4, 16, 11, (5, 4, 3, 1), 4), 1002: star(48, 5, 24, 13, (5, 4, 3, 10), 5), 1003: np.where(star(48, 15, 24, 13, (4, 3), 6) * (star(48, 10, 20, 9, (1,), 7) == 0), 4, 0).astype("u1"), 1004: ring(64, 30, 1.6, 7), 1005: ring(64, 22, 2, 7) + ring(64, 30, 1, 8), 1006: ring(64, 13, 2.4, 1) + ring(64, 25, 1.4, 7)}
     for w in WHO: w not in sheets and [cfg["anim"]["fx"].pop(k, 0) for k in ("voo_" + w, "rajada_" + w)]
     cell = lambda who, i: sheets[who if who != "fx" else SHEET2.get(i // 1000, "ryu")][i % 1000]; F4 = {}
@@ -123,10 +120,15 @@ def main():
     for w in who4:
         A, use, T, cols = F4[w]; early[w] = {s[0] for k in dm.get(w, ()) for s in A[k][0]}
         for i in use: IX[w, i] = np.where(T[i][1], 1 + conv.near(T[i][0].reshape(-1, 3), cols).reshape(T[i][1].shape), 0).astype("u1"); h_, w_ = IX[w, i].shape; assert h_ <= 128 and w_ <= 112, f"{w}, pose {i}: {w_}x{h_}"
-    walls = []
-    for L_ in ([(w, i) for w in who4[:2] for i in early[w]], [(w, i) for w in who4[2:] for i in early[w]], *[[(w, i) for i in F4[w][1] if i not in early[w]] for w in who4]):
-        walls.append(wall())
-        for k in sorted(L_, key=lambda k: (-IX[k].shape[0], k)): pos[k] = place(W16(IX[k]))
+    first = {}; face = {}
+    for w in who4:                                                  # what the menu shows, the rest of the opening, then the others: each from a new page of 16 KB on
+        PV[w] = np.zeros((4096, 128), "u1"); shelf[:] = [w, 0, []]; A = F4[w][0]; menu = {s[0] for k in ("parado", "vitoria") for s in A[k][0]}
+        for part, q_ in enumerate((menu, early[w] - menu, set(F4[w][1]) - early[w] - menu)):
+            for k in sorted(((w, i) for i in q_), key=lambda k: (-IX[k].shape[0], k)): pos[k] = place(W16(IX[k]))
+            shelf[1:] = [-(-shelf[1] // 128) * 128, []]
+            if part == 0: face[w] = shelf[1] // 128
+            if part == 1: first[w] = shelf[1] // 128; assert first[w] <= 16, f"{w}: poses demais na abertura"
+        print(f"{w}: {shelf[1] // 128} páginas de 16 KB, {first[w]} na abertura, {face[w]} no menu")
     for who in (*who4, "fx"):
         A, use, T, cols = F4[who]; tab = b""; num = {}
         for i in use:
@@ -193,12 +195,13 @@ def main():
         put("T_MUS", mus)
     assert 2 + len(ab) <= 256, "som e roteiro passam do banco 255"
     live = [k for k in range(256) if V.reshape(256, -1)[k].any()]; inb = lambda *b: [k for k in live if k >> 4 in b]; nine = lambda *n: [k for k in live if k >> 4 in (8, 9) and any((k >> 4, k % 16 // 4) == filme.PAGE[x] for x in n)]
-    line = lambda k: (k >> 4) * 2048 + (k & 15) * 128; pose = inb(*POSES); order = lambda n: POSES.index(n // 2048) * 2048 + n % 2048; lim = [order(v) for v in walls] + [1 << 20]; zone = lambda i: [k for k in pose if lim[i] <= order(line(k)) < lim[i + 1]]; one = inb(1)
-    SEGS = [inb(6) + nine("noite"), inb(2) + zone(0) + [k for k in one if k & 8], [], zone(1), [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), zone(2), inb(0) + [k for k in one if not k & 8]] + [zone(3 + i) if i < len(who4) - 1 else [] for i in range(3)]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; ent = b""
+    one = inb(1)
+    SEGS = [inb(6) + nine("noite"), inb(2) + [k for k in one if k & 8], [], [], [], [], [], [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), inb(0) + [k for k in one if not k & 8]]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; ent = b""
     # a page: as it is, in a bank of its own, or packed (lz.py), several to a bank. Unpacking takes three times as long, so
-    # what the opening needs on time stays as it is: parts 0 to 7 and the first pictures of its two stages
-    CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 8) for i, L_ in enumerate(SEGS) for k in L_]
-    for a in AR: want += [(d, k, a["name"] in dm2 and k < 8) for k, d in a["pages"]]
+    # what the opening needs on time stays as it is: parts 0 to 10, its fighters' first poses and the first pictures of its two stages
+    CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 11) for i, L_ in enumerate(SEGS) for k in L_]; FP = {w: [(PV[w][128 * p:128 * p + 128].tobytes(), p, fl and p < first[w]) for p in range(32) if p < first[w] or PV[w][128 * p:128 * p + 128].any()] for w in who4}
+    for w_ in who4: want += FP[w_]
+    for a in AR: want += [(d, k, a["name"] in dm2 and k < 8 or k >= 16) for k, d in a["pages"]]          # (and what moves, which loads during the fight)
     raw = {d for d, _, r_ in want if d and r_}; soft = list(dict.fromkeys(d for d, _, _ in want if d and d not in raw)); pk = lz.pack(soft) or [b""] * len(soft); small = {d: p for d, p in zip(soft, pk) if p and len(p) < 0x3000}; room = []; same = {}; short = lambda d: 0 if any(d[5120:]) else 0x8000
     for d in sorted(small, key=lambda d: -len(small[d])):          # the fullest bank with room for it
         p = small[d]; b = min((b for b in room if len(b[1]) + len(p) <= 0x4000), key=lambda b: 0x4000 - len(b[1]), default=None)
@@ -215,7 +218,9 @@ def main():
     sheads = [(0, 0)]
     for a in AR: sheads.append((len(a["pages"]), len(ent))); ent += b"".join(entry(d, k) for k, d in a["pages"])
     print(f"compactadas: {len(small)} páginas, {len(small) * 16} KB em {len(room) * 16} KB; inteiras: {len(same) - len(small)}")
-    put("T_LOAD", ent); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
+    fheads = []
+    for w_ in who4: fheads.append((len(FP[w_]), len(ent), len(FP[w_]) - first[w_])); ent += b"".join(entry(d, k) for d, k, _ in FP[w_])
+    put("T_LOAD", ent); put("T_FACE", bytes(face[w_] for w_ in who4)); put("T_FLOAD", b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + bytes([s_]) for n, o_, s_ in fheads)); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
     if fl: put("T_DEMO", filme.demos(cfg["demo"], names, 0x8000 + len(b1), {w: i for i, w in enumerate(who4)}, {n: i for i, n in enumerate(["patio"] + [a["name"] for a in AR])}))
     assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
     eq = dict(**q, NWHO=len(who4), NSTAGE=len(stg), **{f"{n}{i + 1}": v for i, t in enumerate(telas.BOX) for n, v in zip(("BX", "BY", "BW", "BH"), t)}, **{f"{n}{i + 1}": v for i, t in enumerate(telas.THUMB) for n, v in zip(("AX", "AY", "AW", "AH"), t)}, NANIMS=len(names), FEET=pe, STRIP=arenas.STRIP, YH=yh, YA=ya, MTOP=top, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
@@ -224,8 +229,8 @@ def main():
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
         rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 23, "a ROM passaria de 8 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
-    np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); open(out + "/b1.bin", "wb").write(b1); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
-    print(f"{len(stg)} arenas; poses até o banco {shelf[0]}, linha {shelf[1] + shelf[3]}; tabelas {len(b1)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))
+    np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); np.savez_compressed(out + "/poses.npz", **{str(i): PV[w_] for i, w_ in enumerate(who4)}); open(out + "/b1.bin", "wb").write(b1); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
+    print(f"{len(stg)} arenas; tabelas {len(b1)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))
 
 
 if __name__ == "__main__":

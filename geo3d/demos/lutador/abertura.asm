@@ -353,30 +353,29 @@ toslot: ld d, a
         cp e
         ret z
         ld (hl), e
+        ld a, e
+        push de
+        call stload                     ; HL -> its pages
+        pop de
         ld a, d
-        add a, a
-        add a, 2
-        ld c, a
-        ld a, (lopen)                   ; (a page of the old one is dropped)
+        or a
+        ld bc, 0xC0 * 256 + 2
+        jr z, xts_1
+        ld bc, 0xE0 * 256 + 7
+; the part C begins again: count and list from HL, for the bank B >> 4
+xts_1:  ld a, (lopen)                   ; (a page of what was there is dropped)
         cp c
-        jr nz, xts_1
+        jr nz, xts_2
         xor a
         ld (lbusy), a
-xts_1:  xor a
+xts_2:  xor a
         ld (ldone), a
+        push bc
+        push hl
         ld b, a
         ld hl, lidx
         add hl, bc
         ld (hl), a
-        ld a, d
-        rrca
-        rrca
-        rrca
-        add a, 0xC0
-        push af
-        ld a, e
-        call stload
-        push hl
         ld h, b
         ld l, c
         add hl, hl
@@ -388,10 +387,144 @@ xts_1:  xor a
         ldi
         ldi
         ldi
-        pop af
+        pop bc
+        ld a, b
         ld (de), a
         ret
-; HL -> what the stage A has to load; Z: nothing (it is part 9)
+; ---------------------------------------------------------------- the fighters' places
+; Only those chosen are here: two, with two banks each (parts 3 and 4). The opening shows four, one
+; after the other: there each has one bank (parts 3 to 6), for the poses it shows and no more.
+; A = fighter -> Z: C = the part that has him
+partof: ld hl, cells
+        ld bc, 4 * 256 + 3
+xpo_1:  cp (hl)
+        ret z
+        inc hl
+        inc c
+        djnz xpo_1
+        or a                            ; (C = 7: nowhere)
+        inc b
+        ret
+; the same, and he gets a place if he has none: one that is free, or of the one who does not fight
+place4: ld e, a
+        call partof
+        ret z
+        ld hl, cells
+        ld bc, 2 * 256 + 3
+xpl_1:  ld a, (hl)
+        inc a
+        jr z, xpl_4
+        dec a
+        ld d, a
+        ld a, (who1)
+        cp d
+        jr z, xpl_3
+        ld a, (who2)
+        cp d
+        jr nz, xpl_4
+xpl_3:  inc hl
+        inc c
+        djnz xpl_1
+        dec hl
+        dec c
+xpl_4:  ld (hl), e
+; the fighter E begins to load to the part C
+xpl_5:  ld a, e
+        push bc
+        call fload
+        pop bc
+        push bc
+        push hl
+        ld a, c
+        call cbank
+        pop hl
+        rlca
+        rlca
+        rlca
+        rlca
+        ld b, a
+        call xts_1
+        pop bc
+        ret
+; HL -> T_FLOAD's entry of the fighter A: pages, list, pages that can wait
+fload:  ld l, a
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        ld de, T_FLOAD
+        add hl, de
+        ret
+; the bank of the part A
+cbank:  sub 3
+        ld l, a
+        ld h, 0
+        ld de, cb_t
+        add hl, de
+        ld a, (hl)
+        ret
+cb_t:   db 3, 10, 4, 11
+; the opening is over: the places are two again, for whole fighters
+two:    ld a, (cells)
+        ld c, 3
+        call xtw_1
+        ld a, (cells + 1)
+        ld c, 4
+        call xtw_1
+        ld hl, 0xFFFF
+        ld (cells + 2), hl
+        ld c, 5
+        call xtw_2
+        ld c, 6
+xtw_2:  ld b, 0                         ; nothing in the part C
+        ld hl, lidx
+        add hl, bc
+        ld (hl), b
+        ld a, (lopen)
+        cp c
+        jr nz, xtw_3
+        ld a, b
+        ld (lbusy), a
+xtw_3:  xor a
+        jr xtw_4
+xtw_1:  inc a
+        ret z
+        dec a
+        push bc
+        call fload
+        pop bc
+        ld a, (hl)
+xtw_4:  ld h, 0                         ; the part C has A pages
+        ld l, c
+        add hl, hl
+        add hl, hl
+        ld de, segs
+        add hl, de
+        ld (hl), a
+        xor a
+        ld (ldone), a
+        ret
+; Z: the part C is here, but for what can wait
+here:   call spare
+        ld d, b
+        push bc
+        push de
+        call left
+        pop de
+        pop bc
+        cp d
+        jr c, xhe_1
+        ret nz
+xhe_1:  ld a, (lbusy)                   ; its last page may still be open
+        or a
+        ret z
+        ld a, (lopen)
+        xor c
+        jr z, xhe_2
+        xor a
+        ret
+xhe_2:  inc a
+        ret
+; HL -> what the stage A has to load; Z: nothing (it is part 11)
 stload: ld l, a
         ld h, 0
         add hl, hl
@@ -414,11 +547,11 @@ hurry:  ld a, (stage)
         ret z
         ld e, a
         xor a
-        jr toslot
+        jp toslot
 ; the stage of the fight: loaded (its first picture at least), its numbers in RAM
 arena:  ld a, (stage)
         call stload
-        ld a, 9
+        ld a, 11
         jr z, xar_1
         call hurry
         ld a, (stage)
@@ -426,7 +559,7 @@ arena:  ld a, (stage)
         ld de, 2 * 256 + 12
         cp (hl)
         jr z, xar_2
-        ld de, 4 * 256 + 14
+        ld de, 7 * 256 + 14
 xar_2:  ld a, e
         ld (stbank), a
         ld a, d
@@ -451,13 +584,35 @@ xar_3:  ld a, (stage)
         ld a, 1
         ld (0x7000), a
         ret
-; B = pages of the part C that can wait: of a stage, all but the first picture
-spare:  ld b, 0
-        ld a, c
+; B = pages of the part C that can wait: of a stage, all but the first picture; of a fighter, the
+; poses the opening does not show
+spare:  ld a, c
+        ld b, 0
         cp 2
         jr z, xsp_1
-        cp 4
+        cp 7
+        jr z, xsp_1
+        ret nc
+        cp 3
+        ret c
+        ld a, (demo)                    ; (in the opening they are the only ones of the part)
+        or a
         ret nz
+        push bc
+        ld hl, cells - 3
+        add hl, bc
+        ld a, (hl)
+        inc a
+        jr z, xsp_2
+        dec a
+        call fload
+        inc hl
+        inc hl
+        inc hl
+        ld a, (hl)
+xsp_2:  pop bc
+        ld b, a
+        ret
 xsp_1:  push bc
         call left
         ld a, (hl)
@@ -561,13 +716,37 @@ xbg_7:  ld a, (lbusy)
         ld a, (demo)
         or a
         jr nz, xbg_4
+        ld a, (mode)                    ; the menus: first who will fight, what shows and then the rest
+        ld hl, bg_o2
+        or a
+        jr z, xbg_4
+        cp 3                            ; a fight: what moves in its stage
+        ld a, (stkind)
+        jr nz, xbg_c
+        or a
+        jr z, xbg_c
+        ld a, (stseg)
+        ld c, a
+        call left9
+        jr nz, xbg_a
+xbg_c:
         ld a, (who1)
-        call rest
+        call partof
+        call z, here
         jr nz, xbg_a
         ld a, (who2)
-        call rest
+        call partof
+        call z, here
         jr nz, xbg_a
-        ld hl, bg_o2
+        ld a, (who1)
+        call partof
+        call left9
+        jr nz, xbg_a
+        ld a, (who2)
+        call partof
+        call left9
+        jr nz, xbg_a
+        ld hl, bg_o3
 xbg_4:  ld a, (hl)
         inc hl
         cp 0xFF
@@ -599,26 +778,20 @@ xbg_9:
         ret nz
         endif
         jr xbg_4
-xbg_a:  ld a, (mode)                    ; (the title has not chosen yet)
-        or a
-        ld a, c
+xbg_a:  ld a, c
         ld (lseg), a
-        jp nz, lchunk
-        ld hl, bg_o2
-        jr xbg_4
-; the part C with the rest of the fighter A; Z: it is here
-rest:   call restn
-        push bc
+        jp lchunk
+left9:  push bc
         call left
         pop bc
         ret
-restn:  ld c, 8                         ; the first one's is part 8, the others' from 10 on
+xbg_8:  ld a, (demo)                    ; (the opening's parts can wait for the title)
         or a
-        ret z
-        add a, 9
-        ld c, a
-        ret
-xbg_8:  ld c, 0                         ; then the rest: the animation of the stages
+        jr nz, xbg_d
+        ld a, (mode)
+        or a
+        jr nz, xbg_e
+xbg_d:  ld c, 0                         ; then the rest: the animation of the stages
 xbg_1:  ld a, c
         ld (lseg), a
         push bc
@@ -629,11 +802,13 @@ xbg_1:  ld a, c
         ld a, c
         cp NSEG
         jr c, xbg_1
-        ld a, 1                         ; nothing is missing any more
+xbg_e:  ld a, 1                         ; nothing is missing any more
         ld (ldone), a
         ret
-bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 9, 0xFF   ; (15: the samples of the OPL4)
-bg_o2:  db 7, 1, 3, 2, 15, 8, 10, 11, 12, 9, 4, 0, 5, 6, 0xFF
+bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 11, 0xFF       ; (15: the samples of the OPL4)
+bg_o2:  db 10, 1, 2, 7, 0, 8, 9, 15, 11, 0xFF           ; the title
+bg_o3:  db 10, 1, 2, 15, 11, 0xFF                       ; from the choice of fighters on
+
         if OPL
 ; the same for the samples of the OPL4: never inside a block of the music, which owns the address
 oload:  ld hl, (oleft)
@@ -767,7 +942,8 @@ abre:   xor a
         ld a, (bcount)
         ld (blast), a
         ret
-xab_1:  ld c, a
+xab_1:  ld c, a                         ; the fight A: two places, and the stage's
+        push bc
         add a, a
         ld l, a
         ld h, 0
@@ -777,16 +953,63 @@ xab_1:  ld c, a
         inc hl
         ld h, (hl)
         ld l, a
-        inc hl
-        inc hl
-        ld a, (hl)
-        ld e, a
+        ld a, c
+        add a, a
+        add a, 3
+        ld c, a
+        call xab_2
+        inc c
+        call xab_2
+        pop bc
+        ld e, (hl)
+        ld a, e
         push de
+        push hl
         call stload
+        pop hl
         pop de
         ret z
         ld a, c
         jp toslot
+xab_2:  ld e, (hl)                      ; the fighter (HL) to the part C, only what the opening shows
+        inc hl
+        push hl
+        push bc
+        ld b, 0
+        ld hl, cells - 3
+        add hl, bc
+        ld a, (hl)
+        cp e
+        jr z, xab_3
+        ld (hl), e
+        push de
+        push bc
+        call xpl_5
+        pop bc
+        pop de
+xab_3:  ld a, e
+        push bc
+        call fload
+        pop bc
+        ld a, (hl)
+        inc hl
+        inc hl
+        inc hl
+        sub (hl)
+        ld b, a                         ; B = pages of the opening
+        push bc
+        call xtw_4
+        pop bc
+        ld a, b
+        ld b, 0
+        ld hl, lidx
+        add hl, bc
+        cp (hl)
+        jr nc, xab_4
+        ld (hl), a                      ; the others will be overwritten
+xab_4:  pop bc
+        pop hl
+        ret
 ; a blow or the space bar: the title. NZ: so it is
 skip:   ld a, (pads + 2)
         ld hl, pads + 6

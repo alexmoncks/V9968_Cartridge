@@ -131,6 +131,7 @@ O_PAL:      equ 21
 O_SHOWN:    equ 22
 O_BHITS:    equ 23              ; fireball: hits left
 O_BWAIT:    equ 24
+O_BANK:     equ 24              ; fighters: the bank of his poses
 O_ME:       equ 25
 O_WHO:      equ 23              ; fighters: 0 Ryu 1 Ken
 O_BACK:     equ 26              ; he holds back: he guards
@@ -241,6 +242,8 @@ stx1:   equ 0xCD06                      ; 2: where the fighters begin
 stx2:   equ 0xCD08                      ; 2
 stbank: equ 0xCD0A                      ; bank of a flat stage's pictures,
 stseg:  equ 0xCD0B                      ; and its part
+stpic:  equ 0xCD0E                      ; which of its two pictures a flat stage shows
+cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
 slots:  equ 0xCD0C                      ; 2: stages in the banks 12-13 and 14-15
 toff:   equ 0xD000                      ; 4096: offsets of the strips, 16 a camera
 NHUD:   equ 21
@@ -295,6 +298,8 @@ init:   di
         ld (fart), a
         ld hl, 0xFFFF
         ld (slots), hl
+        ld (cells), hl
+        ld (cells + 2), hl
         ld hl, T_SEG
         ld de, segs
         ld bc, 4 * NSEG
@@ -987,10 +992,7 @@ sc_c:
         jr nz, sc_d
         bit 0, (hl)
         jr z, sc_d
-        ld a, (farn)                    ; a flat stage's: two pictures a bank,
-        srl a
-        ld hl, stbank
-        add a, (hl)
+        ld a, (stbank)                  ; a flat stage's,
         or 0x20
         jr sc_b
 sc_d:   ld a, 0x21                      ; or 1: the city, the Super's background
@@ -1111,7 +1113,7 @@ sc_1:   ld a, (hl)                      ; offset o: R#26 = (o + 7) / 8, R#27 = -
         ld (de), a
         ret
 ; flat: the picture's page, all of it at the background's place, then the floor's strips
-sc_g:   ld a, (farn)
+sc_g:   ld a, (stpic)
         rrca
         ld a, 0x3F
         jr nc, sc_i
@@ -1400,6 +1402,29 @@ mirbit: xor a
         ret
 
 fighter:
+        ld a, (mode)                    ; in the menu he may still be on his way
+        dec a
+        jr nz, fg_0
+        ld a, (ix + O_WHO)
+        call partof
+        jr nz, fg_9
+        ld a, (ix + O_WHO)
+        ld e, a
+        ld d, 0
+        ld hl, T_FACE
+        add hl, de
+        ld a, (hl)                      ; the pages with the poses of the menu
+        ld b, 0
+        ld hl, lidx
+        add hl, bc
+        cp (hl)
+        jr c, fg_0
+        jr nz, fg_9
+        call xhe_1
+        jr z, fg_0
+fg_9:   ld (ix + O_SPOSE), 0xFF
+        ret
+fg_0:
         call posture
         cp (ix + O_SPOSE)
         jr z, fg_1
@@ -1450,7 +1475,8 @@ fg_3:   ld c, a
 ; copies of the pose IY to the slot: HMMM 4 bits a dot, then the lines below
 to_slot:
         call qnew
-        ld a, (iy + 0)
+        ld a, (ix + O_BANK)
+        add a, (iy + 0)
         or 0x20
         ld (hl), a                      ; from the pose's bank to bank 2
         inc hl
@@ -2577,15 +2603,18 @@ cg_3:   ld a, 96
         ld hl, 0x0100
         ld (who1), hl
         ret
-resto:  call restn
+resto:  call place4
         ld a, c
         jp need
 ; what the new mode needs from the ROM, and its music
-parts:  ld a, (mode)
+parts:  ld a, (demo)
+        cp 2
+        call nz, two
+        ld a, (mode)
         cp 3
         jr z, ps_1
         push af
-        ld a, 7
+        ld a, 10
         call need
         pop af
         or a
@@ -2596,15 +2625,16 @@ parts:  ld a, (mode)
         ld a, 1
         call needb
         jr ps_3
-ps_1:   call arena
+ps_1:   ld a, (demo)
+        cp 2
+        call nz, two
+        call arena
         ld a, (demo)
         cp 2
         ret z
 ps_2:   ld a, 1                         ; bars, fighters
         call need
-        ld a, 3
-        call need
-        ld a, (who1)                    ; the rest of those two
+        ld a, (who1)                    ; those two, all of them
         call resto
         ld a, (who2)
         call resto
@@ -2704,6 +2734,13 @@ dr_1:   ld (ix + O_WHO), c
         add hl, bc
         ld a, (hl)
         ld (iy + O_PAL), a
+        pop bc
+        push bc
+        ld a, c
+        call place4                     ; he comes, if he is not here
+        ld a, c
+        call cbank
+        ld (ix + O_BANK), a
         pop bc
         ret
 ; HL -> T_WHO's entry of the fighter A
@@ -2907,15 +2944,6 @@ co_2:   cp NWHO
         jr nz, co_3
         ld a, NWHO - 1
 co_3:   ld (de), a
-        cp 2                            ; (his poses may still be on their way)
-        jr c, co_4
-        push ix
-        push de
-        ld a, 3
-        call need
-        pop de
-        pop ix
-co_4:
         ld a, 1
         ld (wclo), a
         call dress
@@ -3564,6 +3592,19 @@ newmatch:
         ld (wins1), hl
         ld a, 1
         ld (round), a
+        xor a                           ; the stage's first picture, in its two places
+        ld (farn), a
+        ld a, (strate)
+        ld (fart), a
+        ld a, (stkind)
+        or a
+        jr z, reset
+        ld a, (stseg)
+        ld c, a
+        call whole
+        jr nz, reset
+        call patch0
+        call patch0
 reset:  ld hl, objs
         ld de, f1
         ld bc, 7 * OSIZE
@@ -3582,8 +3623,6 @@ reset:  ld hl, objs
         ld (f1 + O_X), hl
         ld hl, (stx2)
         ld (f2 + O_X), hl
-        xor a
-        ld (farn), a
         ld a, (stcam)
         srl a
         ld (cam), a
@@ -3679,6 +3718,114 @@ champion:
         ld ix, f2
         ret
 
+patch0: ld hl, queue                    ; the first picture, now
+        ld (qr), hl
+        ld (qw), hl
+        xor a
+        call patch
+pa_6:   call pump
+        ld a, (qn)
+        or a
+        jr nz, pa_6
+        ret
+; Z: the part C, all of it, is here
+whole:  push bc
+        call left
+        pop bc
+        ret nz
+        jp xhe_1
+; the picture A of a flat stage's animation: its pieces go to the hidden one of the two pictures,
+; which is the one to show from now on (arenas.py: 1200h, a word a picture; then n, and n times
+; x, y (2) in the sheet, x, y (2) on the stage, width, height)
+patch:  ld l, a
+        ld a, (stnf)                    ; nothing moves here
+        dec a
+        ret z
+        ld h, 0
+        add hl, hl
+        ld de, 0x9200
+        add hl, de
+        ld a, (stage)
+        add a, STAGEBANK
+        ld (0x7000), a
+        ld a, (hl)
+        inc hl
+        ld h, (hl)
+        ld l, a
+        ld a, (stpic)
+        xor 1
+        ld (stpic), a
+        ld b, (hl)
+        inc hl
+        inc b
+        dec b
+        jr z, pa_2
+pa_1:   push bc
+        ex de, hl
+        call qnew
+        ex de, hl                       ; DE -> the command, HL -> the piece
+        ld a, (stbank)
+        ld c, a
+        rlca
+        rlca
+        rlca
+        rlca
+        or c
+        inc a                           ; from the next bank to this one
+        ld (de), a
+        inc de
+        ld b, 2
+pa_3:   ld a, (hl)
+        inc hl
+        ld (de), a
+        inc de
+        xor a
+        ld (de), a
+        inc de
+        ld a, (hl)
+        inc hl
+        ld (de), a
+        inc de
+        ld a, (hl)
+        inc hl
+        dec b
+        jr nz, pa_4
+        ld c, a                         ; the second picture is 512 lines below
+        ld a, (stpic)
+        add a, a
+        add a, c
+pa_4:   ld (de), a
+        inc de
+        inc b
+        djnz pa_3
+        ld a, (hl)
+        inc hl
+        ld (de), a
+        inc de
+        or a
+        ld a, 0
+        jr nz, pa_5
+        inc a
+pa_5:   ld (de), a
+        inc de
+        ld a, (hl)
+        inc hl
+        ld (de), a
+        inc de
+        xor a
+        ld (de), a
+        inc de
+        ld (de), a
+        inc de
+        ld (de), a
+        inc de
+        ld a, 0xD0
+        ld (de), a
+        pop bc
+        djnz pa_1
+pa_2:   ld a, 1
+        ld (0x7000), a
+        ret
 logic:  ld hl, fart
         dec (hl)
         jr nz, lg_1
@@ -3697,10 +3844,13 @@ lg_a:   ld b, a
         push bc
         ld a, (stseg)
         ld c, a
-        call left
+        call whole
         pop bc
-        jr z, lg_b
-        ld b, 0
+        jr nz, lg_1
+        push bc
+        ld a, b
+        call patch
+        pop bc
 lg_b:   ld a, b
 lg_0:   ld (farn), a
 lg_1:   ld a, (champt)

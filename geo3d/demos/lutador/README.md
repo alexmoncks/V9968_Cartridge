@@ -115,16 +115,24 @@ ajuste no cartucho.
 Cada lutador é uma seção do `.cfg` com as mesmas 25 animações, na mesma ordem, e as poses da folha dele;
 `voo_nome` e `rajada_nome`, em `[fx]`, são a bola e o Super (poses de 2000 em diante vêm da folha do terceiro
 lutador; de 3000, do quarto). `[arenas]` tem uma linha por cenário: arquivo, nome, `topo` (linhas cortadas),
-`chao` (onde começa o piso), `vel` (do fundo), `quadros` (até 4) e `tempo` de cada um. São figuras inteiras: o
+`chao` (onde começa o piso), `vel` (do fundo), `quadros` (lista, ou `/2` para um sim, um não) e `tempo` de cada um. São figuras inteiras: o
 fundo anda numa velocidade só e o piso, em faixas. Só a primeira arena, a de `[cenario]`, tem a cidade separada.
 
 ## Carga por partes
 
 A VRAM é dividida em partes (`SEGS`, em `luta.py`). O programa carrega pedaços delas sempre que espera o
-retraço, na ordem que o momento pede; `need`, em `abertura.asm`, espera por uma parte que falta. Lutadores,
-barras e efeitos ficam sempre na memória. As arenas revezam-se em dois lugares de 512 KB: a escolhida começa a
-entrar enquanto o cursor está sobre ela. Dos quadros de animação só vêm da ROM as páginas que mudam; as outras,
-o VDP copia do primeiro.
+retraço, na ordem que o momento pede; `need`, em `abertura.asm`, espera por uma parte que falta. Barras e
+efeitos ficam sempre na memória; o resto, só enquanto serve:
+
+| | |
+|---|---|
+| lutadores | só os dois escolhidos, com dois bancos cada (512 KB, quase a folha inteira). No menu vêm antes as poses de pé e de vitória; o resto, ao fundo. A abertura mostra quatro, um banco cada, só com as poses que usa |
+| arena | uma, em dois bancos: duas cópias da figura e uma folha com todos os estados de cada pedaço que se move |
+
+A animação da arena é por pedaços: `arenas.py` acha as caixas que mudam entre os quadros do GIF, e `patch` copia
+as do quadro seguinte para a figura escondida, que então é a mostrada. Cabem todos os quadros (27 na maior), em 40 a
+260 KB, sem custo para a cadência. Ela começa quando a folha chega: até 5 s depois do início da luta a 3,58 MHz para
+quem correu pelos menus (14 s na maior), e normalmente já está lá.
 
 ## Páginas compactadas
 
@@ -136,9 +144,9 @@ luta. As partes da abertura vão inteiras, porque abrir uma página leva cerca d
 | | |
 |---|---|
 | gráficos desta ROM, se tudo fosse compactado | 3648 KB em 1282 KB |
-| compactados de fato | 1712 KB em 672 KB; a ROM foi de 6240 para 5200 KB |
+| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas |
 | um lutador, com as poses usadas / com a folha inteira | cerca de 65 KB / 190 a 250 KB |
-| espera ao entrar na luta, correndo pelos menus (9 s) | 3,6 s a 3,58 MHz; 0,2 s a 5,37 MHz |
+| espera ao entrar na luta, correndo pelos menus (9 s) | cerca de 4 s a 3,58 MHz; 0,1 s a 5,37 MHz |
 
 ## Z80 mais rápido
 
@@ -184,7 +192,7 @@ A escrita na RAM com a música tocando foi testada só no openMSX, com a ROM de 
 |---|---|
 | tempo por quadro | cerca de 11 ms em média, dos 16,7 disponíveis (antes da música) |
 | atrasos | 0 a 2% dos quadros, com música; sem OPL4, mais as paradas da voz no PSG |
-| tela real × modelo (`testar_luta.py`) | 186 telas, com e sem OPL4, nas oito arenas e com os quatro lutadores: 185 iguais e uma com 13 pontos de uma linha do chão fora do lugar, por uma troca de rolagem que atrasou |
+| tela real × modelo (`testar_luta.py`) | 180 telas, com e sem OPL4, nas oito arenas e com os quatro lutadores, nenhum ponto diferente (raramente uma troca de rolagem atrasa e uma linha do chão sai com alguns pontos fora do lugar)|
 
 O V9968 mostra até 16 sprites por linha: com três efeitos sobre os dois lutadores, algum pedaço
 pode sumir por um instante. A versão anterior, com 31 cores por lutador e 30 quadros/s, está no

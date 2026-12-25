@@ -99,11 +99,11 @@ def build(o, V, base, cols, final):
         at = 2 * (START[n] - FIRST)
         while t < at: rec(dict(plane=None, pal=lastpal, draw=[]), 6 if n in ("noite1", "luta1", "noite2", "luta2") else 7); t += 1
         if n == "noite1": com(2)
-        if n == "raio": com(1, 6, 0)
-        if n == "rosa": com(1, 7, 0)
-        if isinstance(st, int): com(1, 3 if n == "luta1" else 5, 0); com(3, "luta1 luta2".split().index(n), st & 255, st >> 8); t += st; cur = None; lastpal = 0; continue
+        if n == "raio": com(1, 9, 0)
+        if n == "rosa": com(1, 10, 0)
+        if isinstance(st, int): com(1, 5 if n == "luta1" else 8, 0); com(3, "luta1 luta2".split().index(n), st & 255, st >> 8); t += st; cur = None; lastpal = 0; continue
         for i, d in enumerate(st):
-            if n == "capcom" and i == 21: com(1, 3, 0)
+            if n == "capcom" and i == 21: com(1, 5, 0)
             rec(d, SHEET[n]); t += 1; lastpal = d["pal"]
     for i in range(END): rec(dict(plane="final", pal=len(pals) - 1, draw=[]), 7); t += 1
     com(4); banks = [b""]
