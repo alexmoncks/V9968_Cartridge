@@ -688,6 +688,11 @@ xbg_0:
         ld a, (mode)
         cp 3
         jr nz, xbg_2
+        if SEQ
+        ld a, (mqk)                     ; notes were set just now: that was enough
+        or a
+        ret nz
+        endif
         ld hl, (sptr)
         dec hl
         ld a, (hl)                      ; the next strip's line: 128 bytes take 16 lines
@@ -806,7 +811,7 @@ xbg_e:  ld a, 1                         ; nothing is missing any more
         ld (ldone), a
         ret
 bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 11, 0xFF       ; (15: the samples of the OPL4)
-bg_o2:  db 10, 1, 2, 7, 0, 8, 9, 15, 11, 0xFF           ; the title
+bg_o2:  db 10, 1, 15, 2, 7, 0, 8, 9, 11, 0xFF           ; the title
 bg_o3:  db 10, 1, 2, 15, 11, 0xFF                       ; from the choice of fighters on
 
         if OPL
@@ -814,14 +819,25 @@ bg_o3:  db 10, 1, 2, 15, 11, 0xFF                       ; from the choice of fig
 oload:  ld hl, (oleft)
         ld a, h
         or l
+        if SEQ
+        jr nz, xol_a
+        call onext
         ret z
+        ld hl, (oleft)
+xol_a:
+        else
+        ret z
+        endif
         ld a, (mrem)
         or a
         jr z, xol_0
         call feed
         or 1
         ret
-xol_0:   ld a, (mode)                    ; 128 bytes; 512 where nobody waits for the blank
+xol_0:   ld a, (onow)                    ; 128 bytes; 512 where nobody waits for the blank
+        or a
+        jr nz, xol_3
+        ld a, (mode)
         cp 3
         jr c, xol_3
         ld a, (blank)
@@ -907,9 +923,13 @@ xol_2:   ld a, h
         ld (owav + 2), a
         or 1
         ret
-needopl: call oload
-        ret z
-        jr needopl
+needopl: ld a, 1
+        ld (onow), a
+xnl_1:  call oload
+        jr nz, xnl_1
+        xor a
+        ld (onow), a
+        ret
         endif
 
 ; ---------------------------------------------------------------- the opening
@@ -1463,7 +1483,13 @@ xpt_4:   xor a
 
         if OPL
 ; ---------------------------------------------------------------- tracks
-moff:   ld c, 0x68                      ; the ring falls silent
+moff:
+        if SEQ
+        ld a, (mqon)
+        or a
+        call nz, qoff
+        endif
+        ld c, 0x68                      ; the ring falls silent
         xor a
         ld (mcur), a
         ld (mon), a

@@ -243,6 +243,22 @@ stx2:   equ 0xCD08                      ; 2
 stbank: equ 0xCD0A                      ; bank of a flat stage's pictures,
 stseg:  equ 0xCD0B                      ; and its part
 stpic:  equ 0xCD0E                      ; which of its two pictures a flat stage shows
+mqon:   equ 0xCF70                      ; not 0: a song of notes plays (musica.asm)
+mqb:    equ 0xCF71                      ; its place: bank,
+mqp:    equ 0xCF72                      ; 2: address,
+mqlb:   equ 0xCF74                      ; and that of its loop
+mqlp:   equ 0xCF75                      ; 2
+mqst:   equ 0xCF77                      ; 6: the same, of the song whose instruments are here
+mqth:   equ 0xCF7D                      ; whose it is + 1
+mqw:    equ 0xCF7E                      ; blanks to wait
+mqn:    equ 0xCF7F                      ; BCOUNT when it was last looked at
+mqk:    equ 0xCF80                      ; notes about to sound
+oseg:   equ 0xCF82                      ; 2: next piece of the instruments, 0 = none
+vrdy:   equ 0xCF84                      ; 1: the voices are in the OPL4's memory, 2: and what all songs share
+obig:   equ 0xCF85                      ; 1: it has 640 KB
+mqpan:  equ 0xCF90                      ; 16 x 2: their registers 70h-7Fh and what goes there
+opend:  equ 0xCF88                      ; 2: the list that waits its turn
+onow:   equ 0xCF86                      ; 1: somebody waits for the OPL4's memory
 cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
 slots:  equ 0xCD0C                      ; 2: stages in the banks 12-13 and 14-15
 toff:   equ 0xD000                      ; 4096: offsets of the strips, 16 a camera
@@ -2071,10 +2087,16 @@ wave:   push af
 ; the sample A on the next voice, D = attenuation; it starts with the next picture
 ; (the chip needs 0.3 ms to read the header)
 sample: ld e, a
-        ld a, (oleft)                   ; not all of them are there yet: silence
+        if SEQ
+        ld a, (vrdy)                    ; not all of them are there yet: silence
+        or a
+        ret z
+        else
+        ld a, (oleft)
         ld hl, oleft + 1
         or (hl)
         ret nz
+        endif
         ld a, (vslot)
         inc a
         cp 8
@@ -2133,6 +2155,9 @@ or_2:   inc c
         ld a, e
         or a
         jr nz, or_1
+        if SEQ
+        call qrun
+        endif
         ld a, (mticks)                  ; the ring holds 69 blocks ahead: when
         cp 40                           ; half of them are gone, no more waiting
         ret c
@@ -2226,6 +2251,17 @@ or_5:   ld hl, (mleft)
         ret
 
 opl_init:
+        if SEQ
+        xor a
+        ld (mqon), a
+        ld (mqth), a
+        ld (vrdy), a
+        ld (obig), a
+        ld h, a
+        ld l, a
+        ld (oseg), hl
+        ld (opend), hl
+        endif
         ld a, 5                         ; NEW, NEW2
         out (0xC6), a
         ld a, 3
@@ -2241,6 +2277,11 @@ opl_init:
         ld c, 2
         ld a, 0x11
         call wave
+        if SEQ
+        ld e, 0x09                      ; 636 KB
+        ld a, 0x77
+        call oi_w
+        endif
         ld e, 0x05                      ; 200000h + 380 KB, 252 KB, 124 KB
         ld a, 0x33                      ; (where there is less, they are the same place)
         call oi_w
@@ -2254,6 +2295,8 @@ opl_init:
         call oi_r
         cp 0xAA
         ret nz                          ; no sample memory
+        xor a
+        ld (onow), a
         ld hl, SFNHIB * 256 + SFNLOB
         ld (sfnlo), hl
         ld a, IMGBANKB
@@ -2279,6 +2322,15 @@ opl_init:
         ld hl, OLEFT
 oi_0:   ld (oleft), hl
 oi_1:   ld (wtop), a
+        if SEQ
+        ld e, 0x09
+        call oi_r2
+        cp 0x77
+        jr nz, oi_2
+        ld a, 1
+        ld (obig), a
+oi_2:
+        endif
         ; the memory, from 200000h: headers, ring, samples; loaded by OLOAD, the ring by MSTART
         ld hl, 0x8000
         ld (oadr), hl
@@ -2597,7 +2649,7 @@ cg_3:   ld a, 96
         ld (camn), a
         ld a, b
         or a
-        jr nz, cg_4
+        jp nz, cg_4
         ld a, 1                         ; title: the computer plays Ken again
         ld (aion), a
         ld hl, 0x0100
@@ -2639,7 +2691,16 @@ ps_2:   ld a, 1                         ; bars, fighters
         ld a, (who2)
         call resto
         if OPL
+        if SEQ
+        ld a, (who2)
+        call theme
+        endif
         call needopl
+        if SEQ
+        ld a, (who2)
+        call qstart
+        ret z
+        endif
         endif
 ps_3:
         if OPL
@@ -2692,6 +2753,12 @@ dress:  ld ix, f1
         dec b
 dr_2b:
         call dr_1
+        if SEQ
+        push bc
+        ld a, c                         ; the second one's song
+        call theme
+        pop bc
+        endif
         ld a, PS_KEN * 16
 dr_c:   push af                         ; colours: T_COR + 48 * (2 * C + B)
         ld a, (wclo)
@@ -5010,5 +5077,8 @@ msg_vdp:
 msg_vram:
         db "LUTA: it needs a V9968 with 4 MB.", 0
         include "abertura.asm"
+        if SEQ
+        include "musica.asm"
+        endif
 bank0_end:
         ds 0x8000 - bank0_end, 0xFF
