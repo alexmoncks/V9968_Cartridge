@@ -100,7 +100,7 @@ segundos, ou até um golpe, e começa outra partida.
 ## Placar
 
 Como o do arcade: relógio de 99 no meio, retratos, vida que encolhe para o centro com a faixa vermelha do dano recente, e
-embaixo a barra do Super em três níveis (cada Super gasta um). No fim do tempo ganha quem tem mais vida; empate repete o
+embaixo a barra do Super, com três níveis (cada Super gasta um) e que passa de um round para o outro. No fim do tempo ganha quem tem mais vida; empate repete o
 round. Os retratos são o rosto da pose parada (`FACES`, em `luta.py`), nas cores da roupa escolhida. São 36 sprites, no
 máximo 16 por linha; só os 12 primeiros mudam durante o round, e só são reenviados quando algo muda (`bars`).
 

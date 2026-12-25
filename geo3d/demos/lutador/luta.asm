@@ -1869,27 +1869,20 @@ br_s:   cp (hl)
         ld (hl), 220
         pop hl
         ret
-; the gauge A: its level to the sprite DE, what it has of the next one to HL
+; the gauge A: its level to the sprite DE, all of it to the bar HL
 br_g:   push hl
-        ld b, 0
-        cp GAUGEMAX
-        jr c, bg_1
-        ld b, 3
-        ld a, 88                        ; all of it
-        jr bg_4
-bg_1:   cp NIVEL
-        jr c, bg_3
+        push af
+        ld b, 0xFF
+bg_1:   inc b
         sub NIVEL
-        inc b
-        jr bg_1
-bg_3:   push bc
-        ld b, a                         ; 64 -> 88
-        srl a
-        srl a
+        jr nc, bg_1
+        pop af
+        push bc
         ld c, a
-        srl a
-        add a, c
-        add a, b
+        ld b, 0
+        ld hl, T_BARRA
+        add hl, bc
+        ld a, (hl)
         pop bc
 bg_4:   push af
         ld a, b
@@ -3959,6 +3952,9 @@ again:  ld a, 1                         ; the match is over: other fighters?
 newmatch:
         ld hl, 0
         ld (wins1), hl
+        ld a, h
+        ld (f1 + O_GAUGE), a
+        ld (f2 + O_GAUGE), a
         ld a, 1
         ld (round), a
         xor a                           ; the stage's first picture, in its two places
@@ -3974,10 +3970,18 @@ newmatch:
         jr nz, reset
         call patch0
         call patch0
-reset:  ld hl, objs
+reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
+        push af
+        ld a, (f2 + O_GAUGE)
+        push af
+        ld hl, objs
         ld de, f1
         ld bc, 7 * OSIZE
         ldir
+        pop af
+        ld (f2 + O_GAUGE), a
+        pop af
+        ld (f1 + O_GAUGE), a
         call dress
         call hudinit
         ld a, (who1)                    ; their names and faces

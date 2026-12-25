@@ -83,7 +83,7 @@ for i in range(N):
         s.add(115, 10, tb("T_REL", tm // 10)[:16, :16], 0); s.add(125, 10, tb("T_REL", tm % 10)[:16, :16], 0); one(113 - va, 15, va, 8, "CHEIO"); one(143, 15, vb, 8, "CHEIO"); one(113 - la, 15, la, 8, "FALTA"); one(143, 15, lb, 8, "FALTA")
         s.add(94, 26, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(146, 26, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
         for x, q in ((8, r_), (232, k_)): s.add(x, 193, tb("T_NIV", min(3, q[14] // 64))[:16, :16], 0)
-        for x, q in ((0, r_), (143, k_)): v_ = q[14] % 64; v_ = 88 if q[14] >= 192 else v_ + v_ // 4 + v_ // 8; one(x or 113 - v_, 198, v_, 6, "SUPER" if q[14] >= 192 and (m[1] - alt) & 8 else "FORCA")
+        for x, q in ((0, r_), (143, k_)): v_ = g("T_BARRA")[q[14]]; one(x or 113 - v_, 198, v_, 6, "SUPER" if q[14] >= 192 and (m[1] - alt) & 8 else "FORCA")
         s.add(112, 2, tile("RAIO", 32, 32), 0); s.add(8, 9, tb("T_CARA", WHO[0])[:32, :32], E["PS_RYU"], mir=1); s.add(216, 9, tb("T_CARA", WHO[1])[:32, :32], E["PS_KEN"])
         for x in (27, 142): one(x, 14, 87, 10, "VAZIO")
         s.add(8, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21); s.add(186, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21, mir=1); N_ = E["quem"]; W_ = [32 if len(q_) < 4 else 64 for q_ in E["nome"]]; s.add(8, 41, tile("N_" + N_[WHO[0]], W_[WHO[0]], 16), 0); s.add(248 - W_[WHO[1]], 41, tile("N_" + N_[WHO[1]], W_[WHO[1]], 16), 0)
