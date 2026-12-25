@@ -157,7 +157,7 @@ def main():
         o = np.zeros((16, 16), "u1")
         for i, v in enumerate(c): o[i * 16 // len(c):] = v
         return o
-    f("BRANCO", np.full((16, 16), 1, "u1")); f("VERM", np.full((16, 16), 5, "u1")); f("CIANO", np.full((16, 16), 7, "u1")); f("AMAR", np.full((16, 16), 3, "u1")); f("CHEIO", rows(10, 10, 3, 3, 3, 3, 15, 15)); f("FALTA", rows(4, 5, 5, 5, 5, 5, 5, 6)); f("VAZIO", rows(1, 6, 2, 6, 2, 6, 2, 6, 2, 1)); f("FORCA", rows(1, 7, 7, 7, 8, 8)); f("SUPER", rows(1, 10, 3, 3, 4, 4)); f("FUNDO", rows(12, 8, 11, 8, 11, 8, 11, 12))
+    f("BRANCO", np.full((16, 16), 1, "u1")); f("VERM", np.full((16, 16), 5, "u1")); f("CIANO", np.full((16, 16), 7, "u1")); f("AMAR", np.full((16, 16), 3, "u1")); f("CHEIO", rows(10, 10, 3, 3, 3, 3, 15, 15)); f("FALTA", rows(4, 5, 5, 5, 5, 5, 5, 6)); f("VAZIO", rows(1, 6, 2, 6, 2, 6, 2, 6, 2, 1)); f("FORCA", rows(1, 7, 7, 7, 8, 8)); f("NIVEL1", rows(10, 13, 13, 13, 13, 11)); f("NIVEL2", rows(1, 10, 3, 3, 3, 15)); f("SUPER", rows(10, 4, 4, 5, 5, 6)); f("FUNDO", rows(12, 8, 11, 8, 11, 8, 11, 12))
     slab = np.full((16, 16), 11, "u1")
     for y in range(16): slab[y, max(4, 16 - max(0, y - 7)) if y > 7 else 16:] = 0
     f("FAIXA", slab)
@@ -169,22 +169,24 @@ def main():
         m = np.zeros((16, w), bool); x = 1
         for l in t: g_ = np.array([[int(v) for v in r_] for r_ in small[l].split()], bool); m[1:6, x:x + g_.shape[1]] = g_; x += g_.shape[1] + 1
         o = np.zeros_like(m); [o.__ior__(np.roll(np.roll(m, a, 0), b, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]; return np.where(m, c, np.where(o, e, 0)).astype("u1")
-    lab_ = tiny("TIME", 16, 14, 12)[:7]; ray[1:8, 8:24] = np.where(lab_ > 0, lab_, ray[1:8, 8:24]); f("RAIO", ray); f("LEVEL", tiny("LEVEL", 32, 1, 12)); f("TEMPO", text("TEMPO!", 24, 96, 32, 3)); f("EMPATE", text("EMPATE", 23, 96, 32, 3))
-    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("HITS", text("HITS", 14, 48, 16, 3)); f("KO", text("K.O.", 30, 80, 32, 4, 1)); f("SUPERT", text("SUPER!", 20, 80, 32, 3)); f("LUTE", text("LUTE!", 26, 80, 32, 3)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 11, 32, 16, 7))
+    lab_ = tiny("TIME", 16, 14, 12)[:7]; ray[1:8, 8:24] = np.where(lab_ > 0, lab_, ray[1:8, 8:24]); f("RAIO", ray); f("LEVEL", tiny("LEVEL", 32, 1, 12)); f("TEMPO", shade(slanted("TEMPO!", 22, 96, 32, 1), 3, 4, 1)); f("EMPATE", shade(slanted("EMPATE", 21, 96, 32, 1), 3, 4, 1))
+    yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("HITS", text("HITS", 14, 48, 16, 3)); fire = lambda t, z, w_: shade(slanted(t, z, w_, 32, 1, k=.25), 3, 4, 1); f("KO", fire("K.O.", 27, 80)); f("LUTE", fire("LUTE!", 24, 80)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 11, 32, 16, 7))
     def balls(a, b):                                               # rounds won: a ring, or a full one
         y, x = np.mgrid[0:16, 0:16]; o = np.zeros((16, 16), "u1")
         for cx, on in ((3.5, a), (11.5, b)): d = np.hypot(x - cx, (y - 4) * .85); o[d < 3.9] = 1; o[d < 2.7] = 3 if on else 9
         return o
     f("VIT0", balls(0, 0)); f("VIT1E", balls(1, 0)); f("VIT1D", balls(0, 1)); f("VIT2", balls(1, 1))
-    for i in "123": f("ROUND" + i, text("ROUND " + i, 21, 96, 32, 3))
+    for i in "123": f("ROUND" + i, fire("ROUND " + i, 19, 96))
     f("APERTE", text("APERTE UM GOLPE", 14, 128, 16, 1)); f("P1", text("1P", 12, 16, 16, 4))
     names4 = {}
     for w in who4: n = NAME[w]; k = 2 if len(n) < 4 else 4; f("N_" + w.upper(), shade(slanted(n, 12, 16 * k, 16, 1), 10, 4, 1)); f("V_" + w.upper(), text(n + " VENCE!", 21 if k == 2 else 16, 128, 32, 3)); names4[w] = k
     at2 = lambda L_: b"".join(bytes([(t[2] // 256) << 4, (t[2] % 256 // 16) << 4 | t[1] // 16]) for t in L_)
-    put("T_DIG", at2([tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)])); put("T_REL", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, k=.1), 3, 13, 1)) for i in range(10)])); put("T_NIV", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, 12), 14, 1, 1)) for i in range(4)]))
+    put("T_DIG", at2([tile(text(str(i), 18, 16, 16, 1, 5)) for i in range(10)])); put("T_REL", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, k=.1), 3, 13, 1)) for i in range(10)])); put("T_NIV", at2([tile(shade(slanted(str(i), 17, 16, 16, 1, 12), a_, b_, 1)) for i, (a_, b_) in enumerate(((14, 1), (7, 8), (3, 4), (4, 5)))]))
     def visage(w_):                                                   # 22 x 27 dots of his standing pose, at the right of 32 x 32
         ix = IX[w_, F4[w_][0]["parado"][0][0][0]][:27, FACES[w_]:FACES[w_] + 22]; o = np.zeros((32, 32), "u1"); o[:len(ix), 10:10 + ix.shape[1]] = ix; return o
     put("T_CARA", at2([tile(visage(w_)) for w_ in who4])); put("T_BARRA", bytes(0 if not i else max(1, round(i * 88 / 192)) for i in range(193))); put("T_VIDA", bytes(0 if not i else max(1, round(i * 85 / 104)) for i in range(105))); sprite = {f"P_{n}": (t[2] % 256 // 16) << 4 | t[1] // 16 for n, t in hud.items()}; sprite.update({f"G_{n}": (t[2] // 256) << 4 for n, t in hud.items()}); fxn = list(cfg["anim"]["fx"])
+    pt = lambda n: sprite["P_" + n]; put("T_COMP", bytes([0, pt("FORCA"), pt("FORCA"), round(88 / 3), pt("FORCA"), pt("NIVEL1"), round(176 / 3), pt("NIVEL1"), pt("NIVEL2"), 88, pt("SUPER"), pt("SUPER")])); assert len({sprite["G_" + n] for n in ("FORCA", "NIVEL1", "NIVEL2", "SUPER")}) == 1
+    fogo_ = np.array([255, 255, 236]) + np.linspace(0, 1, 12)[:, None] * (np.array([255, 176, 24]) - [255, 255, 236]); blue = np.array([120, 150, 255]) + np.linspace(0, 1, 15)[:, None] * (np.array([8, 8, 72]) - [120, 150, 255]); put("T_RAIOS", conv.q5(arenas.RAMP).astype("u1").tobytes() + conv.q5(fogo_).astype("u1").tobytes()); put("T_AZUL", bytes(3) + conv.q5(blue).astype("u1").tobytes() + bytes(3) + b"\x1f" * 45)
     put("T_WHO", b"".join((lab["T_P_" + w.upper()]).to_bytes(2, "little") + lab["T_A_" + w.upper()].to_bytes(2, "little") + bytes([sprite["G_N_" + w.upper()], sprite["P_N_" + w.upper()], names4[w], sprite["G_V_" + w.upper()], sprite["P_V_" + w.upper()], fxn.index("voo_" + w if "voo_" + w in fxn else "voo"), fxn.index("rajada_" + w if "rajada_" + w in fxn else "rajada"), PSET["fogo" if w == "ken" else "fx"], 0, 0, 0, 0]) for w in who4))
     # ---- the stage
     F, rate = cenario.load(f"{base}/{C['cenario']}"); P = [tuple(map(int, p.split(","))) for p in C["telhados"].split()]; line = cenario.roof_line(F[0], P, 4); hor = int(C["horizonte"]); chao = int(C["chao"]); roof = np.where(line < hor - 6, line - 4, line); far, mm = cenario.split(F, roof, hor)
@@ -213,7 +215,7 @@ def main():
     put("T_PAL", pal.tobytes()[:288])
     # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
     pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
-    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([b.ljust(0x4000, b"\0") for b in stg]))
+    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([arenas.dark(b) for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
         ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 512) * 4

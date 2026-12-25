@@ -101,8 +101,12 @@ segundos, ou até um golpe, e começa outra partida.
 
 Como o do arcade: relógio de 99 no meio, retratos, vida que encolhe para o centro com a faixa vermelha do dano recente, e
 embaixo a barra do Super, com três níveis (cada Super gasta um) e que passa de um round para o outro. No fim do tempo ganha quem tem mais vida; empate repete o
-round. Os retratos são o rosto da pose parada (`FACES`, em `luta.py`), nas cores da roupa escolhida. São 36 sprites, no
-máximo 16 por linha; só os 12 primeiros mudam durante o round, e só são reenviados quando algo muda (`bars`).
+round. Os retratos são o rosto da pose parada (`FACES`, em `luta.py`), nas cores da roupa escolhida. A barra do Super tem uma cor por nível. São 38 sprites,
+no máximo 16 por linha; só os 14 primeiros mudam durante o round, e só são reenviados quando algo muda (`bars`).
+
+No Super, o cenário escurece (as cores escuras de cada arena ficam em BE00h do banco dela) e o lutador deixa uma sombra
+azul; o conjunto branco dos golpes vira azul enquanto isso (`ghost`, `azul`). Se o Super encerra o round, os raios
+amarelos tomam a tela, sem placar, por uns 2 s (`rays`), e só então aparece o "K.O.".
 
 ## Como chega a 60 quadros/s
 

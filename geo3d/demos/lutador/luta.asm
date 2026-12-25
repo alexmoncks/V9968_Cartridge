@@ -271,12 +271,15 @@ tover:  equ 0xCFBB                      ; the round ended by time: 1, 2 a draw
 lag1:   equ 0xCFBC                      ; 3: the life still in red, blanks before it goes, the life last seen
 lag2:   equ 0xCFBF                      ; 3
 bseen:  equ 0xCFC4                      ; 6: clock, lives, gauges as last seen; 1: the bars still move
+hudn:   equ 0xCFCA                      ; 1: the gauges were drawn again
+sfin:   equ 0xCFCB                      ; 1: a Super ended the round: rays behind, no bars
+sombra: equ 0xCFCC                      ; not 0: the Super's blue shadows have their colours; pictures they last
 hudf:   equ 0xCFC2                      ; tables that lack all of the bars' sprites
 cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
 slots:  equ 0xCD0C                      ; 2: stages in the banks 12-13 and 14-15
 toff:   equ 0xD000                      ; 4096: offsets of the strips, 16 a camera
-NHUD:   equ 36
-NDYN:       equ 12              ; the first ones, which change
+NHUD:   equ 38
+NDYN:       equ 14              ; the first ones, which change
 HUDB:       equ NHUD * 8
 
         org 0x4000
@@ -1015,7 +1018,7 @@ sc_c:
         cp 3
         ld a, 0x25                      ; the bank on show: the menus' 5,
         jr nz, sc_b
-        ld a, (superf)
+        ld a, (sfin)
         ld hl, champt
         or (hl)
         ld hl, stkind
@@ -1057,10 +1060,11 @@ sc_a:   ld c, a
         ld a, 0xFF
         ld (de), a
         ret
-sc_f:   ld a, (superf)
+sc_f:   ld a, (sfin)
         ld hl, champt
         or (hl)
         jr z, sc_n
+        ld a, (frame)
         ld b, a
         ld a, 0x7F                      ; the Super's background, two pictures
         ld (de), a
@@ -1206,7 +1210,28 @@ sp_1:   ld ix, f1
         ld ix, f2
         call fighter
         call pump
+        ld a, (sombra)
+        or a
+        jr z, sp_3
         ld ix, f1
+        call ghost
+        ld ix, f2
+        call ghost
+        ld a, (superf)                  ; the last one is gone
+        or a
+        jr nz, sp_3
+        ld a, (f1 + O_ANIM)
+        cp AN_SUPER
+        jr z, sp_3
+        ld a, (f2 + O_ANIM)
+        cp AN_SUPER
+        jr z, sp_3
+        ld hl, sombra                   ; (but for the pictures already made)
+        dec (hl)
+        jr nz, sp_3
+        ld hl, T_AZUL + 48
+        call azul
+sp_3:   ld ix, f1
         call shadow
         ld ix, f2
         call shadow
@@ -1737,18 +1762,24 @@ ba_1:   ld a, (f1 + O_LIFE)             ; the life shrinks towards the middle, r
         ld hl, satbuf + 5 * 8 + 6
         call br_s
         ld a, (f1 + O_GAUGE)
-        ld hl, satbuf + 10 * 8 + 6
+        ld hl, satbuf + 10 * 8
         ld de, satbuf + 8 * 8 + 5
         call br_g
-        ld a, (satbuf + 10 * 8 + 6)
+        ld a, (satbuf + 10 * 8 + 6)     ; on the left it grows from 113 on
         ld b, a
         ld a, 113
         sub b
         ld (satbuf + 10 * 8 + 4), a
+        ld hl, satbuf + 12 * 8 + 6
+        sub (hl)
+        ld (satbuf + 12 * 8 + 4), a
         ld a, (f2 + O_GAUGE)
-        ld hl, satbuf + 11 * 8 + 6
+        ld hl, satbuf + 11 * 8
         ld de, satbuf + 9 * 8 + 5
         call br_g
+        ld a, (satbuf + 11 * 8 + 6)
+        add a, 143
+        ld (satbuf + 13 * 8 + 4), a
         ld a, (wins1)
         ld hl, vit_1
         ld de, satbuf + 6 * 8 + 5
@@ -1757,8 +1788,10 @@ ba_1:   ld a, (f1 + O_LIFE)             ; the life shrinks towards the middle, r
         ld hl, vit_2
         ld de, satbuf + 7 * 8 + 5
         call br_v
-        ld a, c
-        or a
+        ld hl, hudn
+        ld a, (hl)
+        ld (hl), 0
+        or c
         ret z
         ld a, 2                         ; both tables need it
         ld (hudd), a
@@ -1869,65 +1902,80 @@ br_s:   cp (hl)
         ld (hl), 220
         pop hl
         ret
-; the gauge A: its level to the sprite DE, all of it to the bar HL
+; the gauge A: its level to the sprite DE; the levels it has to the sprite HL and what it has of
+; the next one two sprites further, a colour each (T_COMP: dots of the first, patterns of both)
 br_g:   push hl
-        push af
+        ld c, a
         ld b, 0xFF
 bg_1:   inc b
         sub NIVEL
         jr nc, bg_1
-        pop af
         push bc
-        ld c, a
-        ld b, 0
-        ld hl, T_BARRA
-        add hl, bc
-        ld a, (hl)
-        pop bc
-bg_4:   push af
         ld a, b
         add a, a
         ld l, a
         ld h, 0
-        push bc
         ld bc, T_NIV
         add hl, bc
+        ld a, (hl)
+        ld (de), a
+        inc hl
+        inc de
+        inc de
+        ld a, (hl)
+        ld (de), a
         pop bc
-        ld a, (hl)
-        ld (de), a
-        inc hl
-        inc de
-        inc de
-        ld a, (de)
-        cp (hl)
-        jr z, bg_5
-        ld a, (hl)
-        ld (de), a
-        ld c, 1
-bg_5:   pop af
-        pop hl
-        or a
-        jr z, bg_6
-        ld de, 0 - 6
-        push hl
+        ld a, c                         ; all its dots
+        ld l, c
+        ld h, 0
+        ld de, T_BARRA
         add hl, de
-        ld (hl), 197
-        pop hl
-bg_6:   call br_s
-        inc hl
+        ld c, (hl)
         ld a, b
-        cp 3                            ; full: it blinks
-        ld b, P_FORCA
-        jr nz, bg_2
+        add a, a
+        add a, b
+        ld l, a
+        ld h, 0
+        ld de, T_COMP
+        add hl, de
+        ex de, hl
+        pop hl                          ; HL -> the first sprite, DE -> its line of T_COMP, C = dots
+        ld a, (de)
+        ld b, a
+        inc de
+        call bg_p
+        push de
+        ld de, 8 * 2
+        add hl, de
+        pop de
+        inc de
+        ld a, c
+        sub b
+        ld b, a
+bg_p:   push hl                         ; B dots, the pattern at DE
+        ld a, b
+        or a
+        ld (hl), 197
+        jr nz, bg_q
+        ld (hl), 220
+bg_q:   push de
+        ld de, 6
+        add hl, de
+        pop de
+        ld (hl), b
+        inc hl
+        ld a, (de)
+        cp P_SUPER                      ; three levels: it blinks
+        jr nz, bg_r
         ld a, (frame)
         and 8
-        jr z, bg_2
-        ld b, P_SUPER
-bg_2:   ld a, b
-        cp (hl)
-        ret z
-        ld (hl), a
-        ld c, 1
+        ld a, P_SUPER
+        jr z, bg_r
+        ld a, P_NIVEL2
+bg_r:   ld (hl), a
+        pop hl
+        ld a, 1
+        ld (hudn), a
         ret
 ; hud0 (x, y, dots, lines, attributes, page, pattern) -> satbuf
 hudinit:
@@ -1991,6 +2039,8 @@ hud0:   db 115, 10, 16, 16, 0, 0, 0             ; the clock
         db 232, 193, 16, 16, 0, 0, 0
         db 26, 198, 1, 6, 0, G_FORCA, P_FORCA
         db 143, 198, 1, 6, 0, G_FORCA, P_FORCA
+        db 26, 198, 1, 6, 0, G_FORCA, P_FORCA
+        db 143, 198, 1, 6, 0, G_FORCA, P_FORCA
         db 112, 2, 16, 32, 0, G_RAIO, P_RAIO    ; from here on nothing changes in a round
         db 128, 2, 16, 32, 0, G_RAIO, P_RAIO + 1
         db 24, 9, 16, 32, 0x10 + PS_RYU, 0, 0   ; the portraits
@@ -2023,6 +2073,9 @@ words:  ld ix, f1
         ld ix, f2
         ld hl, 164
         call hits
+        ld a, (sfin)
+        or a
+        ret nz
         ld a, (kot)
         or a
         jr z, wd_1
@@ -2068,11 +2121,7 @@ wd_3:   ld a, (introt)
         jr z, wd_2
         ld hl, wd_r3
         jr wd_2
-wd_4:
-        ld a, (superf)
-        or a
-        ret z
-        ld hl, wd_su
+wd_4:   ret
 wd_2:   ld de, wx
         ld bc, 11
         ldir
@@ -2093,8 +2142,6 @@ wd_v1:  dw 64, 48
         db 8, 16, 32, 0, 0x40, 0, 0
 wd_lu:  dw 88, 78
         db 5, 16, 32, 0, 0x40, G_LUTE, P_LUTE
-wd_su:  dw 88, 48
-        db 5, 16, 32, 0, 0x40, G_SUPERT, P_SUPERT
 hits:   ld a, (ix + O_CTIME)
         or a
         ret z
@@ -2149,6 +2196,27 @@ hi_t:   db 1, 16, 16, 0, 0
 
 ; the attributes to the hidden table
 attributes:
+        ld a, (sfin)                    ; no bars: the rest takes their place
+        or a
+        jr z, at_0
+        ld a, (satb)
+        ld b, 28
+        call wregi
+        ld a, 8
+        ld b, 14
+        call wregi
+        ld hl, (satp)
+        ld de, satbuf + HUDB
+        or a
+        sbc hl, de
+        ex de, hl
+        ld a, (hid)
+        rlca
+        or 0x40
+        ld b, a
+        xor a
+        jr at_7
+at_0:
         ld a, (satb)
         ld b, 28
         call wregi
@@ -2184,7 +2252,7 @@ at_4:   ld a, (hid)
         sub satbuf >> 8
         ld b, a
         ld a, l
-        di
+at_7:   di
         out (VDP_CTRL), a
         ld a, b
         out (VDP_CTRL), a
@@ -3881,7 +3949,11 @@ hu_3:   ld (ix + O_GAUGE), a
         jr c, hu_4
         ld a, GAUGEMAX
 hu_4:   ld (iy + O_GAUGE), a
+        ld a, (sombra)                  ; (the white is blue now)
+        or a
+        jr nz, hu_x
         ld (iy + O_FLASH), 5
+hu_x:
         ld a, (hstop)
         ld (stopt), a
         ld a, (ix + O_MIR)              ; he looks at the blow
@@ -3923,11 +3995,16 @@ hu_d:   xor a
         ld a, 250
         ld (kot), a
         ld hl, wins2                    ; the round is the other one's
+        ld de, f2 + O_ANIM
         ld a, (ix + O_ME)
         or a
         jr z, hu_w
         dec hl
+        ld de, f1 + O_ANIM
 hu_w:   inc (hl)
+        ld a, (de)
+        cp AN_SUPER
+        call z, rays
         ld a, 24
         ld (stopt), a
         ld a, SN_KO
@@ -3985,18 +4062,18 @@ reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
         call dress
         call hudinit
         ld a, (who1)                    ; their names and faces
-        ld de, satbuf + 22 * 8
+        ld de, satbuf + 24 * 8
         ld c, 0
         call hname
         ld a, (who2)
-        ld de, satbuf + 26 * 8
+        ld de, satbuf + 28 * 8
         ld c, 1
         call hname
         ld a, (who1)
-        ld de, satbuf + 14 * 8 + 5
+        ld de, satbuf + 16 * 8 + 5
         call hface
         ld a, (who2)
-        ld de, satbuf + 16 * 8 + 5
+        ld de, satbuf + 18 * 8 + 5
         call hface
         ld a, 99
         ld (tmr), a
@@ -4008,6 +4085,7 @@ reset:  ld a, (f1 + O_GAUGE)            ; the gauges go on from round to round
         ld a, l
         ld (lag1 + 2), a
         ld (lag2 + 2), a
+        call raysoff
         xor a
         ld (tover), a
         ld hl, (stx1)
@@ -4273,6 +4351,9 @@ lg_1:   ld a, (champt)
         dec a
         ld (kot), a
         jp z, over
+        cp 110                          ; the rays are over
+        call z, raysoff
+        ld a, (kot)
         if NAR
         cp 236
         ld a, 5                         ; "K.O."
@@ -4293,6 +4374,8 @@ lg_3:   ld a, (superf)                  ; a Super opens: only he moves
         jr z, lg_4
         dec a
         ld (superf), a
+        ld de, 0x8020 - 288             ; the light comes back
+        call z, stpal
         ld ix, (superw)
         call against
         call advance
@@ -4718,10 +4801,80 @@ wi_2:   cp (ix + O_LIFE)
         ret nz
 wi_1:   ld a, AN_VITORIA
         jp start
+; the rays behind a round that a Super ends: their colours, the bars back
+rays:   ld a, 1
+        ld (sfin), a
+        ld hl, T_RAIOS + 36
+        jr ry_1
+raysoff:
+        ld hl, sfin
+        ld a, (hl)
+        or a
+        ret z
+        ld (hl), 0
+        ld a, 2
+        ld (hudf), a
+        ld hl, T_RAIOS
+ry_1:   ld a, 244
+        call pal_at
+        ld bc, 36 * 256 + VDP_PAL
+        otir
+        ret
+; the stage's 160 colours from the table at DE of its bank, at the next blank
+stpal:  ld (opalp), de
+        ld a, 96
+        ld (opal1), a
+        ld a, 160
+        ld (opaln), a
+        ld a, (stage)
+        add a, STAGEBANK
+        ld (opal), a
+        ret
+; the 15 white colours, or the blue ones of the shadows: HL
+azul:   ld a, PS_BRANCO * 16
+        call pal_at
+        ld bc, 48 * 256 + VDP_PAL
+        otir
+        ret
+; the shadow a Super leaves: the fighter IX again, 18 dots behind, in blue
+ghost:  ld a, (superf)
+        or a
+        ret nz
+        ld a, (ix + O_ANIM)
+        cp AN_SUPER
+        ret nz
+        ld l, (ix + O_X)
+        ld h, (ix + O_X + 1)
+        push hl
+        ld de, 18
+        bit 0, (ix + O_MIR)
+        jr z, gh_1
+        ld de, 0 - 18
+gh_1:   add hl, de
+        ld (ix + O_X), l
+        ld (ix + O_X + 1), h
+        ld a, (ix + O_FLASH)
+        push af
+        ld (ix + O_FLASH), 1
+        call fighter
+        pop af
+        ld (ix + O_FLASH), a
+        pop hl
+        ld (ix + O_X), l
+        ld (ix + O_X + 1), h
+        ret
 ; the Super: with a level of the gauge
 super:  ld a, (ix + O_GAUGE)            ; a level of the gauge
         sub NIVEL
         ld (ix + O_GAUGE), a
+        push ix
+        ld de, 0xBE00 - 288
+        call stpal
+        ld hl, T_AZUL
+        call azul
+        pop ix
+        ld a, 5
+        ld (sombra), a
         ld a, 48
         ld (superf), a
         ld (superw), ix

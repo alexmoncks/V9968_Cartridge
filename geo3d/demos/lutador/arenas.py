@@ -32,6 +32,11 @@ def head(kind, yc, ns, w, nf, rate):
 def bank(kind, yc, ns, w, nf, rate, cols, sp): return (head(kind, yc, ns, w, nf, rate).ljust(32, b"\0") + pal(cols).tobytes()).ljust(0x200, b"\0") + table(min(255, w - W), sp)
 
 
+def dark(b):
+    """A stage's bank, with its colours in the dark of a Super's opening at BE00h."""
+    assert len(b) <= 0x3E00, "arena com quadros demais"; p = np.frombuffer(b[0x20:0x200], "u1").reshape(160, 3); q = p.copy(); q[:NC] = np.round(p[:NC] * .42); return b.ljust(0x3E00, b"\0") + q.tobytes() + bytes(0x20)
+
+
 def pieces(P, w):
     """What moves -> boxes (x, y, w, h) that hold all of it, not across the column 256."""
     m = np.stack([np.abs(p - P[0]).max(-1) > 2 for p in P]).any(0); B = []
@@ -63,7 +68,7 @@ def flat(path, title, opt):
         for i in ix:
             ptr += (0x9200 + 2 * len(ix) + len(body)).to_bytes(2, "little"); body += bytes([len(B)])
             for b in B: sx, sy = seen[i[b[1]:b[1] + b[3], b[0]:b[0] + b[2]].tobytes()]; body += bytes([sx, sy & 255, sy >> 8, b[0] & 255, b[1], b[0] >> 8, b[2] & 255, b[3]])
-        assert len(B) <= 16, f"{title}: {len(B)} pedaços"; ani = ptr + body; assert len(ani) <= 0x2E00
+        assert len(B) <= 16, f"{title}: {len(B)} pedaços"; ani = ptr + body; assert len(ani) <= 0x2C00
     yc = round(int(opt["chao"]) * SY); ys, sp = strips(yc, float(opt.get("vel", .85)))
     return dict(title=title, full=P[0], idx=ix, cols=cols, pages=pages, ys=ys, sp=[0, sp[0]] + sp, w=w, nf=len(ix), bank=bank(1, yc, len(ys), w, len(ix), int(opt.get("tempo", rate)), cols, [0, sp[0]] + sp).ljust(0x1200, b"\0") + ani)
 

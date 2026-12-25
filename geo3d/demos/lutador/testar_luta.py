@@ -68,7 +68,11 @@ for i in range(N):
     m = np.fromfile(f"{T}/e_{i}.bin", "u1").astype(int)
     if m[0x163] != 3 or m[0x16B]: menus += 1; continue                    # the match ended, and the keys are choosing again
     WHO = [int(v) for v in m[0x165:0x168]]; colours(); cam = m[12]; st_ = SB(WHO[2]); o = st_[512 + 16 * cam:][:16]; YC = st_[1]; ys = E["ys"][WHO[2]]; n += 1
-    ch = int(m[0x7F]); bgf = m[0x1F] | ch
+    ch = int(m[0x7F]); sf = int(m[0xFCB]); bgf = m[1] | 256 if sf or ch else 0
+    if m[0x1F] and not sf: pal[96:244] = np.round(pal[96:244] * .42)
+    if sf: pal[244:256] = g("T_RAIOS")[36:72].reshape(12, 3)
+    if m[0xFCC]: pal[81:96] = g("T_AZUL")[3:48].reshape(15, 3)
+    else: pal[81:96] = 31
     if bgf: bg = L1[(512 if not bgf & 4 else 768):][:212].copy()
     elif st_[0]:                                                          # flat: one picture, or the one of the animation's turn
         full = AR[f"i{WHO[2]}_{m[13]}"]; full = np.concatenate([full, np.repeat(full[:, -1:], 512 - full.shape[1], 1)], 1); bg = full[:, o[1]:o[1] + 256].copy()
@@ -83,7 +87,8 @@ for i in range(N):
         s.add(115, 10, tb("T_REL", tm // 10)[:16, :16], 0); s.add(125, 10, tb("T_REL", tm % 10)[:16, :16], 0); one(113 - va, 15, va, 8, "CHEIO"); one(143, 15, vb, 8, "CHEIO"); one(113 - la, 15, la, 8, "FALTA"); one(143, 15, lb, 8, "FALTA")
         s.add(94, 26, tile(("VIT0", "VIT1D", "VIT2")[m[0x7C]], 16, 16), 0); s.add(146, 26, tile(("VIT0", "VIT1E", "VIT2")[m[0x7D]], 16, 16), 0)
         for x, q in ((8, r_), (232, k_)): s.add(x, 193, tb("T_NIV", min(3, q[14] // 64))[:16, :16], 0)
-        for x, q in ((0, r_), (143, k_)): v_ = g("T_BARRA")[q[14]]; one(x or 113 - v_, 198, v_, 6, "SUPER" if q[14] >= 192 and (m[1] - alt) & 8 else "FORCA")
+        for x, q in ((0, r_), (143, k_)):
+            t_ = g("T_BARRA")[q[14]]; lv_ = min(3, q[14] // 64); c_ = g("T_COMP")[3 * lv_:][:3]; blk = "NIVEL2" if (m[1] - alt) & 8 else "SUPER"; nm_ = [("FORCA", "NIVEL1", "NIVEL2", blk)[k_2] for k_2 in (max(0, lv_ - 1) if lv_ < 3 else 3, lv_)]; one(113 - c_[0] if not x else 143, 198, c_[0], 6, nm_[0]); one(113 - t_ if not x else 143 + c_[0], 198, t_ - c_[0], 6, nm_[1])
         s.add(112, 2, tile("RAIO", 32, 32), 0); s.add(8, 9, tb("T_CARA", WHO[0])[:32, :32], E["PS_RYU"], mir=1); s.add(216, 9, tb("T_CARA", WHO[1])[:32, :32], E["PS_KEN"])
         for x in (27, 142): one(x, 14, 87, 10, "VAZIO")
         s.add(8, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21); s.add(186, 15, tile("FAIXA", 16, 16), 0, 0, 62, 21, mir=1); N_ = E["quem"]; W_ = [32 if len(q_) < 4 else 64 for q_ in E["nome"]]; s.add(8, 41, tile("N_" + N_[WHO[0]], W_[WHO[0]], 16), 0); s.add(248 - W_[WHO[1]], 41, tile("N_" + N_[WHO[1]], W_[WHO[1]], 16), 0)
@@ -97,15 +102,18 @@ for i in range(N):
             if q[16]:
                 for c in str(q[22]): p = g("T_DIG")[2 * int(c):]; s.add(x, 59, S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:16, (p[1] & 15) * 16:][:, :16], 0); x += 12
                 s.add(x + 4, 59, tile("HITS", 48, 16), 0)
-        if m[0x22] and m[0xFBB]: s.add(80, 79, tile("TEMPO" if m[0xFBB] == 1 else "EMPATE", 96, 32), 0)
+        if sf: s.L = [l_ for l_ in s.L if l_[3] not in (0,) and not (l_[1] == 9 and l_[2].shape == (32, 32))]
+        if sf: pass
+        elif m[0x22] and m[0xFBB]: s.add(80, 79, tile("TEMPO" if m[0xFBB] == 1 else "EMPATE", 96, 32), 0)
         elif m[0x22]: s.add(88, 79, tile("KO", 80, 32), 0)
         elif ch: s.add(64, 49, tile("V_" + N_[WHO[0 if m[0x7C] == 2 else 1]], 128, 32), 0)
         elif m[0x66] > 50: s.add(80, 79, tile(f"ROUND{m[0x7E]}", 96, 32), 0)
         elif m[0x66]: s.add(88, 79, tile("LUTE", 80, 32), 0)
-        elif m[0x1F]: s.add(88, 49, tile("SUPERT", 80, 32), 0)
         for k in ("s1", "s2"): fg[k][10] and obj(fg[k], "FX")
         out = {0: (r_, k_), 1: (r_,), 2: (k_,)}[0 if not ch else 1 if m[0x7C] == 2 else 2]
         for q in out: obj(q, N_[WHO[0 if q is r_ else 1]])
+        for q in out if m[0xFCC] and not ch and not m[0x1F] else ():
+            if q[3] == E["AN_SUPER"]: z_ = q.copy(); x_ = q[0] + 256 * q[1] + (-18 if q[2] else 18); z_[0], z_[1], z_[18] = x_ & 255, x_ >> 8, 1; obj(z_, N_[WHO[0 if q is r_ else 1]])
         for q in out: s.add(int(q[0] + 256 * q[1] - cam) - 22, FEET - 4, tile("SOMBRA", 16, 16), 0, 2, 44, 8)
         e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; d = int((~ok).sum())
         if alt == 1 or d < best[0]: best = d, ok, e, s
