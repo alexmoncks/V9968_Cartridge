@@ -28,9 +28,9 @@ theme:  ld e, a
         ld a, e
         inc a
         ld (mqth), a
-        ld a, (mqon)
-        or a
-        jr z, th_1
+        ld a, (mcur)
+        cp 3
+        jr nz, th_1
         push hl
         call moff
         pop hl
@@ -48,17 +48,13 @@ th_1:   ld de, mqst
         ld (oseg), hl
         ret
 ; the next piece of the instruments: NZ: OLEFT and the rest say which
-; VRDY: 0 the voices come, 1 what all songs share, 2 a song's own
 onext:  ld a, (vrdy)
-        or a
-        jr nz, on_2
-        inc a
-        ld (vrdy), a
+        cp 1
+        jr z, on_5
+        jr nc, on_2
         ld a, (obig)
         or a
-        ret z
-        ld hl, T_COMUM
-        jr on_3
+        jr z, on_6
 on_2:   ld hl, (oseg)
         ld a, h
         or l
@@ -67,7 +63,22 @@ on_3:   ld a, (hl)
         or a
         jr nz, on_1
         ld hl, vrdy
-        ld (hl), 2
+        ld a, (hl)
+        or a
+        jr nz, on_4
+        inc (hl)                        ; now the voices
+        ld hl, oimg
+        ld de, oleft
+        ld bc, 8
+        ldir
+        inc a
+        ret
+on_6:   ld a, 2                         ; (little memory: the voices are all)
+        ld (vrdy), a
+        xor a
+        ret
+on_5:   ld a, 2
+        ld (vrdy), a
 on_4:   ld hl, (opend)
         ld (oseg), hl
         ld a, h
@@ -94,8 +105,13 @@ qstart: ld e, a
         dec a
         cp e
         ret nz
-        call moff
         ld hl, mqst
+        ld a, 3
+; the song whose place is at HL, as the track A
+qgo:    push af
+        push hl
+        call moff
+        pop hl
         ld de, mqb
         ld bc, 6
         ldir
@@ -104,11 +120,39 @@ qstart: ld e, a
         ld (mqw), a
         ld a, (bcount)
         ld (mqn), a
-        ld a, 3
+        pop af
         ld (mcur), a
         ld (mqon), a
         xor a
         ret
+        if SELE
+; the menus have their own, as soon as its instruments are here; so has the title after a fight,
+; but not after the opening
+qmenu:  ld a, (vrdy)
+        or a
+        ret z
+        ld a, (obig)
+        or a
+        ret z
+        ld a, (demo)
+        or a
+        ret nz
+        ld a, (mode)
+        cp 3
+        ret nc
+        ld b, a
+        ld a, (mcur)
+        cp 4
+        ret z
+        cp 3
+        jr z, qm_1
+        ld a, b
+        or a
+        ret z
+qm_1:   ld hl, T_SELE
+        ld a, 4
+        jr qgo
+        endif
 ; silence
 qoff:   xor a
         ld (mqon), a
@@ -119,7 +163,11 @@ qo_1:   xor a
         djnz qo_1
         ret
 ; once a picture: the blanks gone by since the last time
-qrun:   ld a, (mqon)
+qrun:
+        if SELE
+        call qmenu
+        endif
+        ld a, (mqon)
         or a
         ret z
         ld a, (bcount)

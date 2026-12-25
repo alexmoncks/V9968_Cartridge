@@ -184,7 +184,7 @@ def main():
     import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd); au = sons.build(cfg["sons"], base, names, film=(vid, filme.START["noite1"] / filme.FPS, filme.SOUND, filme.BLANK / 2 / filme.FPS) if film else None, who=who4); ne = len(sons.EFFECTS); put("T_SMPFX", au["fx"] if au else b"\xff" * ne); put("T_VOZ", au["voz"] if au else b"\xff" * (len(who4) * len(names))); put("T_PCM", au["psgptr"] if au else bytes(52)); put("T_NAR", au["nar"] if au else b"\xff" * 9)
     put("T_PAL", pal.tobytes()[:288])
     # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
-    pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
+    pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
     q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([b.ljust(0x4000, b"\0") for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
@@ -193,17 +193,19 @@ def main():
         for d, ni in ((au["music"], au["ni"]), (au["music2"] or bytes(sons.CHUNK), max(0, len(au["music2"]) // sons.CHUNK - 1))):   # a track: where it begins, and where it goes on
             m0 = add([d[i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(d), PB)]); n = len(d) // sons.CHUNK; at = lambda c, left: bytes([m0 + c // sons.PERBANK]) + (0x8000 + c % sons.PERBANK * sons.CHUNK).to_bytes(2, "little") + bytes([sons.PERBANK - c % sons.PERBANK]) + left.to_bytes(2, "little"); mus += at(0, n) + at(ni, n - ni)
         put("T_MUS", mus)
-        import musicas; F_ = [(w_, f"{base}/{cfg['musicas'][w_]}") for w_ in who4 if os.path.exists(f"{base}/{cfg['musicas'].get(w_, '')}") and w_ in cfg["musicas"]]
+        import musicas; F_ = [(w_, f"{base}/{cfg['musicas'][w_]}") for w_ in (*who4, "selecao") if os.path.exists(f"{base}/{cfg['musicas'].get(w_, '')}") and w_ in cfg["musicas"]]
         if F_:                                                      # the songs of notes: their instruments go after the voices
-            mb = -(-len(au["big"]["data"]) // 512) * 512; sg = musicas.build(F_, min(330, 636 - mb // 1024) * 1024, 0x200000 + mb); pg = lambda a: bytes([p0 + (a >> 14)]) + (0x8000 + (a & 0x3FFF)).to_bytes(2, "little"); hb = b"".join(sg["songs"][w_]["heads"] for w_, _ in F_); p0 = add(pad(hb + sg["pool"])); th = {}; ram = lambda a: (0x200000 + a).to_bytes(3, "big")
+            mb = -(-(RB + n128(au["big"]["data"]) * 128) // 512) * 512; sg = musicas.build(F_, min(330 * 1024, 636 * 1024 - mb), 0x200000 + mb, "selecao"); pg = lambda a: bytes([p0 + (a >> 14)]) + (0x8000 + (a & 0x3FFF)).to_bytes(2, "little"); hb = b"".join(sg["songs"][w_]["heads"] for w_, _ in F_); p0 = add(pad(hb + sg["pool"])); th = {}; ram = lambda a: (0x200000 + a).to_bytes(3, "big")
             for i, (w_, _) in enumerate(F_):
                 s_ = sg["songs"][w_]; m0 = add(s_["pages"]); at = lambda x: bytes([m0 + x[0]]) + (0x8000 + x[1]).to_bytes(2, "little"); t_ = at((0, 0)) + at(s_["loop"]) + bytes([1]) + pg(512 * i) + ram(musicas.HEADS); x = mb; c_ = b""
                 for k_, (o_, n_) in enumerate(s_["pieces"]):
                     u_ = bytes([n_]) + pg(len(hb) + o_) + ram(x); x += 512 * n_
                     if k_ < s_["own"]: c_ += u_
                     else: t_ += u_
-                if not i: put("T_COMUM", c_ + b"\0")
+                if w_ == "selecao": put("T_COMUM", t_[6:] + c_ + b"\0"); put("T_SELE", t_[:6]); q["SELE"] = 1; assert len(s_["pieces"]) <= s_["own"]; continue
+                if i == len(F_) - 1: put("T_COMUM", c_ + b"\0")
                 assert x <= 636 * 1024; th[w_] = put(f"T_TEMA_{w_.upper()}", t_ + b"\0") or lab[f"T_TEMA_{w_.upper()}"]
+            pickle.dump(dict(voices=au["big"]["data"], skip=(sons.HEAD, RB), base=mb, songs=sg), open(out + "/opl4.pkl", "wb"))          # (testar_opl4.py)
             put("T_THEME", b"".join(th.get(w_, 0).to_bytes(2, "little") for w_ in who4)); q["SEQ"] = 1
             print(f"temas: {len(sg['pool']) // 1024} KB de instrumentos, {sg['shared'] // 1024} KB comuns, " + ", ".join(f"{w_} {s_['size'] // 1024} KB na memória e {sum(len(p) for p in s_['pages']) // 1024} KB de notas" for w_, s_ in sg["songs"].items()))
     assert 2 + len(ab) <= 256, "som e roteiro passam do banco 255"

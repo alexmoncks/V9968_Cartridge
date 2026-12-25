@@ -101,8 +101,8 @@ def pitch(freq):
 
 
 @memo
-def build(files, budget, base=0):
-    """files: [(name, path)] base: where the chip finds the first instrument
+def build(files, budget, base=0, resident=None):
+    """files: [(name, path)] resident: the song whose instruments never leave the memory. base: where the chip finds the first instrument
     -> pool (bytes), per song: pieces [(offset, 512-byte pieces)], headers, stream, loop, pages"""
     S = {}
     for name, path in files:
@@ -112,9 +112,11 @@ def build(files, budget, base=0):
         for n in N:
             b, s, l, e = k = n["key"]; use[k] = max(use[k], played(n)); who[k].add(name); raw[k] = rom[b << 16 | s:b << 16 | e]
             loud[k, name] += np.mean([v for _, v in n["vol"]]) ** 2 * (n["t1"] - n["t0"]) / end
+    for k in who:
+        if resident in who[k]: who[k] |= set(S)
     use = {k: min(int(np.ceil(v)) + 1, len(raw[k])) for k, v in use.items()}; nb = lambda k, r: -(-int(min(use[k] + 32, len(raw[k])) * RATES[r] + 9) // 512) * 512
     for k in raw:                                                  # what each rate takes away, as heard: energy over its limit
-        x = raw[k][:max(64, use[k])].astype(float); F = abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2 / len(x) / (x.var() + 1e-9); f = np.fft.rfftfreq(len(x)); r = np.median([v for name in who[k] for n in S[name][0] if n["key"] == k for _, v in n["rate"]]) / 4096 * QS; aud = 1 / (1 + (f * r / 9000) ** 4)
+        x = raw[k][:max(64, use[k])].astype(float); F = abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2 / len(x) / (x.var() + 1e-9); f = np.fft.rfftfreq(len(x)); r = np.median([v for name in S for n in S[name][0] if n["key"] == k for _, v in n["rate"]]) / 4096 * QS; aud = 1 / (1 + (f * r / 9000) ** 4)
         for i, q in enumerate(RATES): loss[k][i] = (F * aud)[f > .46 * q].sum() / len(x) * 2 * x.var() * max(loud[k, n] for n in who[k]) if q < 1 else 0
     pick = {k: 0 for k in raw}
     while True:
@@ -124,8 +126,8 @@ def build(files, budget, base=0):
     pool = b""; place = {}; I = {}
     for k in sorted(raw):
         d, ln, lp, ra, g = I[k] = instrument(raw[k], k[2], use[k], RATES[pick[k]]); place[k] = (len(pool), -(-len(d) // 512)); pool += d.ljust(place[k][1] * 512, b"\0")
-    songs = {}; keys_ = {name: sorted({n["key"] for n in N}) for name, (N, *_) in S.items()}; common = []; full = lambda C: max(sum(place[k][1] for k in set(C) | set(L)) for L in keys_.values()) * 512
-    for k in sorted((k for k in raw if len(who[k]) > 1), key=lambda k: (-len(who[k]), k)):      # what several songs use stays in the memory, if there is room
+    songs = {}; keys_ = {name: sorted({n["key"] for n in N}) for name, (N, *_) in S.items()}; common = keys_.get(resident, [])[:]; full = lambda C: max(sum(place[k][1] for k in set(C) | set(L)) for L in keys_.values()) * 512
+    for k in sorted((k for k in raw if len(who[k]) > 1 and k not in common), key=lambda k: (-len(who[k]), k)):      # what several songs use stays in the memory, if there is room
         if full(common + [k]) <= max(budget, full([])): common.append(k)
     shared = sum(place[k][1] for k in common) * 512
     for name, (N, rom, end, loop) in S.items():

@@ -735,6 +735,22 @@ xbg_7:  ld a, (lbusy)
         call left9
         jr nz, xbg_a
 xbg_c:
+        if SELE
+        ld a, (obig)                    ; their music is not here yet: 16 KB of it, a page, and so on
+        ld hl, vrdy
+        cp (hl)
+        jr z, xbg_f
+        jr c, xbg_f
+        ld hl, lalt
+        inc (hl)
+        ld a, (hl)
+        cp 33
+        jr nc, xbg_g
+        call oload
+        ret
+xbg_g:  ld (hl), 0
+xbg_f:
+        endif
         ld a, (who1)
         call partof
         call z, here
@@ -811,7 +827,7 @@ xbg_e:  ld a, 1                         ; nothing is missing any more
         ld (ldone), a
         ret
 bg_o1:  db 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 11, 0xFF       ; (15: the samples of the OPL4)
-bg_o2:  db 10, 1, 15, 2, 7, 0, 8, 9, 11, 0xFF           ; the title
+bg_o2:  db 10, 15, 1, 2, 7, 0, 8, 9, 11, 0xFF           ; the title
 bg_o3:  db 10, 1, 2, 15, 11, 0xFF                       ; from the choice of fighters on
 
         if OPL

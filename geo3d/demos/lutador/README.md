@@ -144,30 +144,32 @@ luta. As partes da abertura vão inteiras, porque abrir uma página leva cerca d
 | | |
 |---|---|
 | gráficos desta ROM, se tudo fosse compactado | 3648 KB em 1282 KB |
-| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6256 KB com os quatro temas) |
+| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6128 KB com as cinco músicas) |
 | um lutador, com as poses usadas / com a folha inteira | cerca de 65 KB / 190 a 250 KB |
-| espera ao entrar na luta, correndo pelos menus (9 s) | cerca de 5,5 s a 3,58 MHz, com o tema |
+| espera ao entrar na luta, correndo pelos menus (9 s) | cerca de 4 s a 3,58 MHz, com o tema |
 
 ## Temas em notas
 
-Na luta toca o tema do segundo lutador, em notas (`musicas.py`, `musica.asm`). A seção `[musicas]` do `luta.cfg` aponta
-um registro VGM de uma placa com QSound para cada lutador; os arquivos ficam só na sua máquina, como as folhas.
+Na luta toca o tema do segundo lutador e nos menus o da escolha (`selecao`), em notas (`musicas.py`, `musica.asm`). A
+seção `[musicas]` do `luta.cfg` aponta um registro VGM de uma placa com QSound para cada um; os arquivos ficam só na sua
+máquina, como as folhas.
 
 - Os 16 canais do QSound viram as vozes 8 a 23 do OPL4, um para um; as amostras viram os instrumentos. As que quase não
-  têm agudos vão numa taxa menor, para um tema caber em 330 KB.
-- Um poço de amostras serve a todos os temas. As que vários usam ficam na memória do OPL4 desde o título; as de um só
-  chegam quando o lutador é escolhido.
+  têm agudos vão numa taxa menor, para um tema caber em 300 KB.
+- Um poço de amostras serve a todos os temas. As da música dos menus, e outras comuns, ficam na memória do OPL4 desde o
+  título, antes das vozes; as de um só tema chegam quando o lutador é escolhido, com a música dos menus tocando.
 - A partitura é um fluxo de comandos por retraço (`score`): nota, volume, altura, silêncio, espera. Num quadro cheio, o
   que pode esperar vai para o seguinte.
-- Precisa de 640 KB de RAM no OPL4. Com menos, ou sem o arquivo do lutador, e também nos menus, toca a gravada.
+- Precisa de 640 KB de RAM no OPL4. Com menos, ou sem os arquivos, toca a gravada.
+- `testar_opl4.py` compara a memória inteira do OPL4, nos menus e em cada tema, com o que foi posto na ROM.
 
 | Medido | |
 |---|---|
-| quatro temas | 604 KB de instrumentos e 192 KB de notas; a gravação de um só ocupa 1,3 MB |
+| cinco músicas | 432 KB de instrumentos e 224 KB de notas; a gravação de uma só ocupa 1,3 MB |
 | emulador × QSound calculado do mesmo registro, músicas inteiras | timbre 0,99; notas 0,98; ritmo 0,86 a 0,93 (correlações); 2,3 a 2,4 dB de diferença média |
 | emulador × o que `musicas.py` prevê | timbre 1,00; notas 1,00; ritmo 0,94 a 0,98; 1,0 a 1,3 dB |
 | volta do tema, a 3,58 e a 5,37 MHz | contínua, sem deriva |
-| quadros atrasados, Charlie × Chun-Li, 1200 quadros a 3,58 MHz | 1 no coliseu; 7 na festa, enquanto a animação carrega; no pátio cerca de 45, como antes dos temas |
+| quadros atrasados, Charlie × Chun-Li, 1200 quadros a 3,58 MHz | 2 no coliseu; 3 na festa, enquanto a animação carrega; no pátio cerca de 45, como antes dos temas |
 
 ## Z80 mais rápido
 

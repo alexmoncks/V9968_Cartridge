@@ -254,9 +254,11 @@ mqw:    equ 0xCF7E                      ; blanks to wait
 mqn:    equ 0xCF7F                      ; BCOUNT when it was last looked at
 mqk:    equ 0xCF80                      ; notes about to sound
 oseg:   equ 0xCF82                      ; 2: next piece of the instruments, 0 = none
-vrdy:   equ 0xCF84                      ; 1: the voices are in the OPL4's memory, 2: and what all songs share
+vrdy:   equ 0xCF84                      ; the OPL4's memory has 0 nothing 1 what all songs share 2 and the voices
+oimg:   equ 0xCFB0                      ; 8: where the voices go on: OLEFT, OBK, OADR, OWAV
 obig:   equ 0xCF85                      ; 1: it has 640 KB
 mqpan:  equ 0xCF90                      ; 16 x 2: their registers 70h-7Fh and what goes there
+lalt:   equ 0xCF87                      ; pieces of the menus' music since the last page of a fighter
 opend:  equ 0xCF88                      ; 2: the list that waits its turn
 onow:   equ 0xCF86                      ; 1: somebody waits for the OPL4's memory
 cells:  equ 0xCF64                      ; 4: the fighters in the parts 3 to 6
@@ -2089,8 +2091,8 @@ wave:   push af
 sample: ld e, a
         if SEQ
         ld a, (vrdy)                    ; not all of them are there yet: silence
-        or a
-        ret z
+        cp 2
+        ret nz
         else
         ld a, (oleft)
         ld hl, oleft + 1
@@ -2345,6 +2347,20 @@ oi_2:
         call oload                      ; the headers: the chip reads one when it is told the wave
         call oload
         call oload
+        if SEQ
+        ld a, (obig)                    ; 640 KB: first what all songs share, then the voices
+        or a
+        jr z, oi_5
+        ld hl, oleft
+        ld de, oimg
+        ld bc, 8
+        ldir
+        ld hl, T_COMUM
+        ld (oseg), hl
+        ld hl, 0
+        ld (oleft), hl
+oi_5:
+        endif
         ; voice 0: the ring, 22050 Hz
         ld c, 0x20
         ld a, 1
@@ -2704,6 +2720,11 @@ ps_2:   ld a, 1                         ; bars, fighters
         endif
 ps_3:
         if OPL
+        if SELE
+        ld a, (obig)                    ; (QMENU starts it)
+        or a
+        ret nz
+        endif
         ld a, (mcur)
         cp 1
         ret z
