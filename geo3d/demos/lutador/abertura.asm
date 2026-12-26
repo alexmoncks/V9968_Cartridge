@@ -648,17 +648,28 @@ xnd_2:  ld a, 1
         ld a, l                         ; 2 KB at a time where that fits
         and 0x80
         ld e, a
+        ld bc, 7 * 256 + 15
+        if SEQ
+        ld a, (mqon)                    ; 1 KB if there are notes to play, and unpacked by slices
+        or a
+        jr z, xnd_6
+        ld bc, 3 * 256 + 7
+xnd_6:
+        endif
         ld a, h
-        and 7
+        and b
         or e
         ld a, 0
         jr nz, xnd_4
-        ld a, 15
+        ld a, c
 xnd_4:  ld (lwait), a
         ld a, (lseg)
         call lchunk
         if OPL
         call feed
+        endif
+        if SEQ
+        call qrun                       ; (else a note hangs while a fight loads)
         endif
         pop bc
         jr xnd_1
@@ -942,8 +953,12 @@ xol_2:   ld a, h
 needopl: ld a, 1
         ld (onow), a
 xnl_1:  call oload
-        jr nz, xnl_1
-        xor a
+        jr z, xnl_2
+        if SEQ
+        call qrun
+        endif
+        jr xnl_1
+xnl_2:  xor a
         ld (onow), a
         ret
         endif

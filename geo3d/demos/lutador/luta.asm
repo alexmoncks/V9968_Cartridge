@@ -3275,6 +3275,13 @@ ps_2:   ld a, 1                         ; bars, fighters
         call theme
         endif
         call needopl
+        if VSM
+        ld a, (who2)                    ; his song is here; the menus' goes on until the "VS"
+        inc a
+        ld hl, mqth
+        cp (hl)
+        ret z
+        endif
         if SEQ
         ld a, (who2)
         call qstart
@@ -4282,8 +4289,11 @@ nm_1:   ld (vst), a
         ld hl, 0
         or a
         jr z, nm_2
-        ld a, (mcur)                    ; (only where the fight's song plays)
-        cp 3
+        ld a, (who2)                    ; (only where the fight's song is here)
+        inc a
+        ld hl, mqth
+        cp (hl)
+        ld hl, 0
         jr nz, nm_2
         ld hl, T_VSM
         call qgo
