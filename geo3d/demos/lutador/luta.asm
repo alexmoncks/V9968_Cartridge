@@ -286,6 +286,7 @@ mpalt:  equ 0xCD17                      ; and pictures since they changed
 zt:     equ 0xCD18                      ; the light's place in the Z, 0 = none
 cont:   equ 0xCD19                      ; "CONTINUA?": seconds left
 contt:  equ 0xCD1A
+pulo:   equ 0xCD25                      ; not 0: a key asked to skip the opening
 adiant: equ 0xCD23                      ; 1: the winner's screen: STAGE and WHO2 are the next fight's
 curto:  equ 0xCD24                      ; 1: BGLOAD does 128 bytes at a time
 mfalta: equ 0xCD22                      ; not 0: the next fight is not all here

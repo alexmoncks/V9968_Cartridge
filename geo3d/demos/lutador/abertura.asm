@@ -627,6 +627,9 @@ need:   ld b, 0
 needb:  ld c, a
         ld (lseg), a
 xnd_1:  push bc
+        ld a, (pulo)                    ; he skips the opening: enough
+        or a
+        jr nz, xnd_3
         ld d, b
         push de
         call left
@@ -671,7 +674,12 @@ xnd_4:  ld (lwait), a
         if SEQ
         call qrun                       ; (else a note hangs while a fight loads)
         endif
-        pop bc
+        ld a, (demo)                    ; the opening listens to the keys here too
+        dec a
+        jr nz, xnd_7
+        call keys
+        call toque
+xnd_7:  pop bc
         jr xnd_1
 xnd_3:  xor a
         ld (lwait), a
@@ -1120,15 +1128,22 @@ xab_4:  pop bc
         pop hl
         ret
 ; a blow or the space bar: the title. NZ: so it is
-skip:   ld a, (pads + 2)
+; NZ: a blow or the space bar, now or while it was loading
+toque:  ld a, (pads + 2)
         ld hl, pads + 6
         or (hl)
         ld c, a
         ld a, (syshit)
         and 1
         or c
+        ld hl, pulo
+        or (hl)
+        ld (hl), a
+        ret
+skip:   call toque
         ret z
         xor a
+        ld (pulo), a
         ld (demo), a
         ld (mute), a
         ld (opal), a
