@@ -18,9 +18,62 @@
         jp fz_fim
         jp caras
         jp adianta
+        jp veloc
 
 SHEET:  equ 3                           ; the sheet's lines / 256, in bank 5
 ZFIM:   equ 34
+NCASAS: equ 13                          ; places in the grid: three rows of four, and one more
+
+; ---------------------------------------------------------------- how fast the Z80 is
+; turns of a loop from one blank to the next, 1494 or so at 3.58 MHz
+veloc:  ld hl, bcount
+        ld a, (hl)
+vl_a:   cp (hl)
+        jr z, vl_a
+        ld b, (hl)
+        ld hl, 0
+vl_b:   inc hl
+        ld a, (bcount)
+        cp b
+        jr z, vl_b
+        ld (0xCF5E), hl                 ; (for the tests)
+        ld de, SPEED1
+        or a
+        sbc hl, de
+        jr c, vl_c
+        ld a, h
+        or a
+        jr z, vl_c                      ; less than 18% more: as it is
+        add hl, hl                      ; H = the excess / 128, which is 5 at 5.37 MHz
+        ld a, h
+        inc a
+        ld (spl), a
+        ld c, a
+        add a, a                        ; the voice: 471 / 2 cycles more at 5.37 MHz, 13 turns
+        inc a
+        ld b, a
+        add a, 17
+        ld (pcmn), a
+        ld a, b
+        add a, PCMW
+        ld (pcmw), a
+        sub PCMI + 3                    ; an interrupt takes the split's wait too
+        sub c
+        ld (pcmwi), a
+        ld hl, isrt
+        di
+        ld (0xC9CA), hl
+        ei
+        ret
+vl_c:   xor a
+        ld (spl), a
+        ld a, PCMW
+        ld (pcmw), a
+        ld a, PCMW - PCMI
+        ld (pcmwi), a
+        ld a, 17
+        ld (pcmn), a
+        ret
 
 ; ---------------------------------------------------------------- when a screen begins
 fz_init: ld a, 1
@@ -37,6 +90,9 @@ fz_init: ld a, 1
         ld (arc), a
         ld (fase), a
         ld (cont), a
+        ld a, (bcount)
+        and 1
+        ld (trilha), a
 mi_1:                                   ; the portraits' colours, in the sets of the fire and the lights
 caras:  ld a, (who1)
         ld c, PS_FX * 16
@@ -114,13 +170,13 @@ es_1:   ld a, l
         ld bc, 1                        ; B = tries, C = step
         bit 1, a
         jr nz, es_2
-        ld c, 11
+        ld c, NCASAS - 1
         bit 0, a
         jr nz, es_2
         ld c, 4
         bit 3, a
         jr nz, es_2
-        ld c, 8
+        ld c, NCASAS - 4
 es_2:   push de
         ld a, (de)
         ld hl, quem                     ; his place in the grid
@@ -132,11 +188,11 @@ es_4:   ld de, quem
         or a
         sbc hl, de
         ld a, l
-        ld b, 12
+        ld b, NCASAS
 es_5:   add a, c                        ; the next one that is here
-        cp 12
+        cp NCASAS
         jr c, es_6
-        sub 12
+        sub NCASAS
 es_6:   ld e, a
         ld d, 0
         ld hl, quem
@@ -164,12 +220,14 @@ es_7:   ld a, (hl)
         dw sfx
         ret
 ; the grid, as in the original: who is in each place (0FFh: not here)
-quem:   db QUEM0, QUEM1, QUEM2, QUEM3, QUEM4, QUEM5, QUEM6, QUEM7, QUEM8, QUEM9, QUEM10, QUEM11
+quem:   db QUEM0, QUEM1, QUEM2, QUEM3, QUEM4, QUEM5, QUEM6, QUEM7, QUEM8, QUEM9, QUEM10, QUEM11, QUEM12
 
 ; ---------------------------------------------------------------- the ladder
 ; stage, who, and who if that is the player
 fases:  db FA0A, FA0B, FA0C, FA1A, FA1B, FA1C, FA2A, FA2B, FA2C, FA3A, FA3B, FA3C
         db FA4A, FA4B, FA4C, FA5A, FA5B, FA5C, FA6A, FA6B, FA6C, FA7A, FA7B, FA7C
+        db FA8A, FA8B, FA8C, FA9A, FA9B, FA9C, FA10A, FA10B, FA10C, FA11A, FA11B, FA11C
+        db FA12A, FA12B, FA12C, FA13A, FA13B, FA13C, FA14A, FA14B, FA14C, FA15A, FA15B, FA15C
 ; HL -> the stage A of the ladder
 fase_a: ld e, a
         add a, a
@@ -177,6 +235,11 @@ fase_a: ld e, a
         ld e, a
         ld d, 0
         ld hl, fases
+        add hl, de
+        ld a, (trilha)
+        or a
+        ret z
+        ld e, 24
         add hl, de
         ret
 ; A = the rival in the stage A
@@ -238,24 +301,28 @@ diz:    ld a, (ix + O_WHO)
         add a, b
         add a, a
         ld l, a
-        ld h, 0
-        ld de, FRASES
-        add hl, de
+        ld h, FRASES >> 8
+        call di_9
         ld a, (hl)
         inc hl
         ld h, (hl)
         ld l, a
+        push hl
+        call di_9
+        ld c, (hl)                      ; C = eights of bytes a line
+        pop hl
+        inc hl
+        ld (frp), hl
         ld a, 2                         ; bank 2, line 1472
         ld b, 28
         call wregi
         ld a, 11
         ld b, 14
         call wregi
-        ld c, (hl)                      ; C = bytes a line
-        inc hl
-        ld de, 0x6000
-        ld b, 30
+        ld de, 0x6080                   ; two lines of text, 14 of dots each
+        ld b, 28
 di_1:   push bc
+        push de
         ld a, e
         di
         out (VDP_CTRL), a
@@ -263,29 +330,55 @@ di_1:   push bc
         out (VDP_CTRL), a
         ei
         ld b, c
+        ld c, 22                        ; 176 dots
 di_2:   push bc
+        ld hl, (frp)
+        push hl
+        ld de, 8
+        add hl, de
+        ld (frp), hl
+        pop hl
+        call di_9
+        pop bc
+        ld e, 8
+di_3:   ld a, c
+        or a
+        jr z, di_4
+        push bc
         ld c, (hl)
         inc hl
-        call di_4
+        call di_5
         pop bc
+        dec c
+di_4:   dec e
+        jr nz, di_3
         djnz di_2
-        ld a, 22                        ; nothing after them
-        sub c
-        jr z, di_3
-        ld b, a
-di_5:   push bc
+        ld a, c                         ; nothing after them
+        or a
+        jr z, di_a
+        ld b, c
+di_b:   push bc
         ld c, 0
-        call di_4
+        call di_5
         pop bc
-        djnz di_5
-di_3:   ex de, hl
+        djnz di_b
+di_a:   pop hl
         ld bc, 128
         add hl, bc
         ex de, hl
         pop bc
-        djnz di_1
+        ld a, b
+        cp 15
+        jr nz, di_c
+        inc d
+di_c:   djnz di_1
         ret
-di_4:   ld b, 4                         ; 8 dots
+di_9:   ld de, sbuf                     ; HL -> 8 bytes of the phrases' bank
+        ld a, FRBANK
+        call b1
+        dw far8
+        ret
+di_5:   ld b, 4                         ; 8 dots
 di_6:   xor a
         rlc c
         jr nc, di_7
@@ -548,15 +641,22 @@ pe_1:   ld (snc + 9), bc
         pop hl
         ret
 ; the icon A (12: "?") in colours, or without them (C = 30), to D E = x, y
-icone:  ld b, a
+icone:  ld hl, 0
+        cp 12                           ; the last two are elsewhere in the sheet
+        jr c, ic_1
+        sub 12
+        ld hl, 90 * 256 + 212
+ic_1:   ld b, a
         add a, a
         add a, a
         add a, b
         add a, a
         add a, a
         add a, b                        ; 21 dots each
+        add a, l
         ld (snc + 1), a
         ld a, c
+        add a, h
         ld (snc + 2), a
         ld a, d
         ld (snc + 4), a
@@ -574,29 +674,11 @@ grade:  ld a, (aion)                    ; the second player's veil
         ld b, 0
 gr_1:   push bc
         ld a, b
-        and 3
-        ld c, a
-        add a, a
-        add a, a
-        add a, c
-        add a, a
-        add a, a
-        add a, c
-        add a, GX
-        ld d, a
-        ld a, b
-        and 0x0C
-        rrca
-        rrca
-        ld c, a
-        add a, a
-        add a, a
-        add a, a
-        add a, a
-        sub c
-        add a, a                        ; 30 lines
-        add a, GY
-        ld e, a
+        call casa
+        ld d, b
+        ld e, c
+        pop bc
+        push bc
         ld l, b
         ld h, 0
         push de
@@ -620,7 +702,7 @@ gr_2:   ld a, c
         pop bc
         inc b
         ld a, b
-        cp 12
+        cp NCASAS
         jr c, gr_1
         ret
 ; the eight fights: those won, the next, the unknown
@@ -738,8 +820,8 @@ lugares:
         db 192, 209, 50, 182, 57        ; buda: TAILANDIA
         db 0, 137, 40, 108, 47          ; rua
         db 0, 137, 40, 108, 47          ; festa
-icones: db ICO0, ICO1, ICO2, ICO3, ICO4, ICO5, ICO6, ICO7, ICO8, ICO9, ICO10, ICO11
-casas:  db CASA0, CASA1, CASA2, CASA3, CASA4, CASA5, CASA6, CASA7, CASA8, CASA9, CASA10, CASA11 ; his place in the grid
+icones: db ICO0, ICO1, ICO2, ICO3, ICO4, ICO5, ICO6, ICO7, ICO8, ICO9, ICO10, ICO11, ICO12
+casas:  db CASA0, CASA1, CASA2, CASA3, CASA4, CASA5, CASA6, CASA7, CASA8, CASA9, CASA10, CASA11, CASA12 ; his place in the grid
 degraus:
         db 107, 122, 128, 122, 149, 122, 170, 122
         db 149, 152, 170, 152, 191, 152, 212, 152
@@ -858,6 +940,35 @@ tinta:  ld a, h
         ld a, l
         ld (rpt), a
         ret
+; B, C = where the place A of the grid is
+casa:   ld bc, (GX + 84) * 256 + GY + 60
+        cp NCASAS - 1
+        ret z
+        ld c, a
+        and 3
+        ld b, a
+        add a, a
+        add a, a
+        add a, b
+        add a, a
+        add a, a
+        add a, b                        ; 21 dots
+        add a, GX
+        ld b, a
+        ld a, c
+        rrca
+        rrca
+        and 3
+        ld c, a
+        add a, a
+        add a, a
+        add a, a
+        add a, a
+        sub c
+        add a, a                        ; 30 lines
+        add a, GY
+        ld c, a
+        ret
 ; the frame of the fighter A in the grid, D dots thick, E inside; C = 0: it blinks; HL = colour
 marca:  push hl
         ld l, a
@@ -876,30 +987,7 @@ mc_1:   ld a, l
         ld hl, casas
         add hl, de
         ld a, (hl)
-        ld c, a                         ; column
-        and 3
-        ld b, a
-        add a, a
-        add a, a
-        add a, b
-        add a, a
-        add a, a
-        add a, b
-        add a, GX
-        ld b, a
-        ld a, c
-        rrca
-        rrca
-        and 3
-        ld c, a
-        add a, a
-        add a, a
-        add a, a
-        add a, a
-        sub c
-        add a, a
-        add a, GY
-        ld c, a
+        call casa
         pop hl
         ld a, b
         add a, l

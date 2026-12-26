@@ -286,6 +286,8 @@ mpalt:  equ 0xCD17                      ; and pictures since they changed
 zt:     equ 0xCD18                      ; the light's place in the Z, 0 = none
 cont:   equ 0xCD19                      ; "CONTINUA?": seconds left
 contt:  equ 0xCD1A
+trilha: equ 0xCD26                      ; which of the two ladders
+frp:    equ 0xCD28                      ; 2: where the winner's phrase goes on
 pulo:   equ 0xCD25                      ; not 0: a key asked to skip the opening
 adiant: equ 0xCD23                      ; 1: the winner's screen: STAGE and WHO2 are the next fight's
 curto:  equ 0xCD24                      ; 1: BGLOAD does 128 bytes at a time
@@ -443,7 +445,7 @@ sc_u:   ld (hl), c
         ld b, 15
         call wreg
         ei
-        call speed
+        call fa_6
         if ABERT                        ; the first page has the first scene's sprites
 ini_1:   xor a
         call lchunk
@@ -637,6 +639,8 @@ fa_3:   ld hl, 0x8009
 fa_4:   ld hl, 0x800C
         jr fa_g
 fa_5:   ld hl, 0x800F
+        jr fa_g
+fa_6:   ld hl, 0x8012
 fa_g:   ld a, CODEBANK
         ld (0x7000), a
         call fa_h
@@ -707,54 +711,6 @@ wregi:  set 7, b
 ; ---------------------------------------------------------------- interrupts
 ; how fast the Z80 is: turns of a loop from one blank to the next, 1494 or so at 3.58 MHz. The
 ; split must come at the same instant after the interrupt, however fast the way to it is
-speed:  ld hl, bcount
-        ld a, (hl)
-sp_a:   cp (hl)
-        jr z, sp_a
-        ld b, (hl)
-        ld hl, 0
-sp_b:   inc hl
-        ld a, (bcount)
-        cp b
-        jr z, sp_b
-        ld (0xCF5E), hl                 ; (for the tests)
-        ld de, SPEED1
-        or a
-        sbc hl, de
-        jr c, sp_c
-        ld a, h
-        or a
-        jr z, sp_c                      ; less than 18% more: as it is
-        add hl, hl                      ; H = the excess / 128, which is 5 at 5.37 MHz
-        ld a, h
-        inc a
-        ld (spl), a
-        ld c, a
-        add a, a                        ; the voice: 471 / 2 cycles more at 5.37 MHz, 13 turns
-        inc a
-        ld b, a
-        add a, 17
-        ld (pcmn), a
-        ld a, b
-        add a, PCMW
-        ld (pcmw), a
-        sub PCMI + 3                    ; an interrupt takes the split's wait too
-        sub c
-        ld (pcmwi), a
-        ld hl, isrt
-        di
-        ld (0xC9CA), hl
-        ei
-        ret
-sp_c:   xor a
-        ld (spl), a
-        ld a, PCMW
-        ld (pcmw), a
-        ld a, PCMW - PCMI
-        ld (pcmwi), a
-        ld a, 17
-        ld (pcmn), a
-        ret
 isrt:   push af
         ld a, (spl)
 sp_d:   dec a

@@ -80,7 +80,7 @@ def selection(folder, sheets, places, face=(9, 9, 0, 0)):
             else: ImageDraw.Draw(b).text((10 * K, 15 * K), "?", font=ImageFont.load_default(20 * K), fill=(240, 130, 20), anchor="mm")
             ImageDraw.Draw(b).rectangle([0, 0, 21 * K - 1, 30 * K - 1], outline=(230, 230, 240), width=K); L.append(np.array(b.resize((21, 30), Image.BOX)).astype(float))
         ic = np.hstack(L)
-    ic = np.hstack([ic, np.zeros((30, 21, 3))]); [ic.__setitem__(np.s_[:, 21 * k:21 * k + 21], a) for k, a in sheets.get("_icons", {}).items()]
+    ic = np.hstack([ic, np.zeros((30, 21, 3))]); [ic.__setitem__(np.s_[:, 21 * k:21 * k + 21], a) if k < 12 else (put(a, 212 + 21 * (k - 12), 90), put(np.repeat((a @ [.3, .59, .11])[..., None], 3, 2) * .85, 212 + 21 * (k - 12), 120)) for k, a in sheets.get("_icons", {}).items()]
     put(ic, 0, 0); put(np.repeat((ic @ [.3, .59, .11])[..., None], 3, 2) * .85, 0, 30)
     if has("globo.png"): g = rgba("globo.png"); put(g, 0, 60, g[..., 3] > 127)
     else: y, x = np.mgrid[:73, :108]; m = ((x - 53.8) / 53) ** 2 + ((y - 36) / 35.4) ** 2 <= 1; put(np.where(((np.sin(x / 9) + np.cos(y / 8 + x / 14)) > .6)[..., None], [240, 230, 120], [60, 130, 220]) * 1., 0, 60, m)
@@ -111,6 +111,8 @@ def other(cols, who):
     elif who == "adon": k = (b > r) & (b > 60); o[k] = np.stack([b[k] * .95, g[k] * .45, b[k] * .25], 1)
     elif who == "akuma": k = (c.max(1) - c.min(1) < 40) & (c.max(1) > 30); o[k] = c[k] * [1.7, 1.35, .7]
     elif who == "rose": k = (r > 1.5 * g) & (b > .28 * r) & (r > 90); o[k] = np.stack([g[k] * .6 + 20, r[k] * .45, r[k] * .9], 1)
+    elif who == "guy": k = (r > 90) & (g < .45 * r) & (b < .45 * r); o[k] = np.stack([r[k] * .3, r[k] * .55, r[k] * .85], 1)
+    elif who == "bison": k = (r > 90) & (g < .45 * r) & (b < .45 * r); o[k] = np.stack([r[k] * .5, g[k] * .5 + r[k] * .12, r[k] * .85], 1)
     elif who == "sagat": k = (b > g * 1.35) & (b > r * 1.05); o[k] = np.stack([b[k] * 1.2, b[k] * .4, b[k] * .25], 1)
     elif who == "sodom": k = (r > 1.6 * g) & (r > 90) & (b < .6 * r); o[k] = np.stack([r[k] * .35 + g[k] * .3, r[k] * .55, r[k] * .3], 1)
     elif who == "dan": k = (r > g + 28) & (b > g + 4); o[k] = np.stack([g[k] * .7, r[k] * .92, b[k] * .75], 1)
