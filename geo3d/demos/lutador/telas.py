@@ -111,6 +111,8 @@ def other(cols, who):
     elif who == "adon": k = (b > r) & (b > 60); o[k] = np.stack([b[k] * .95, g[k] * .45, b[k] * .25], 1)
     elif who == "akuma": k = (c.max(1) - c.min(1) < 40) & (c.max(1) > 30); o[k] = c[k] * [1.7, 1.35, .7]
     elif who == "rose": k = (r > 1.5 * g) & (b > .28 * r) & (r > 90); o[k] = np.stack([g[k] * .6 + 20, r[k] * .45, r[k] * .9], 1)
+    elif who == "sagat": k = (b > g * 1.35) & (b > r * 1.05); o[k] = np.stack([b[k] * 1.2, b[k] * .4, b[k] * .25], 1)
+    elif who == "sodom": k = (r > 1.6 * g) & (r > 90) & (b < .6 * r); o[k] = np.stack([r[k] * .35 + g[k] * .3, r[k] * .55, r[k] * .3], 1)
     elif who == "dan": k = (r > g + 28) & (b > g + 4); o[k] = np.stack([g[k] * .7, r[k] * .92, b[k] * .75], 1)
     else: k = (r > 90) & (g < .5 * r) & (b < .5 * r); o[k] = np.stack([g[k] * .5, r[k] * .66, r[k] * .42], 1)
     return np.clip(o, 0, 255)

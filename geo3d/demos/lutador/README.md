@@ -132,13 +132,22 @@ desenha outras.
 `fases.asm` fica num banco só dele, em 8000h, onde o resto do programa tem as tabelas: `fa_0` a `fa_5` chamam esse código, e
 ele chama com `b1` as rotinas que leem as tabelas. A próxima luta começa a carregar no "WINNER", e o raio espera por ela.
 
+## Velocidade da CPU
+
+Medido no openMSX, 13 s de luta com os mesmos comandos: a 3,58 MHz, 56 quadros/s em Ryu x Sagat e 46 em Birdie x Rose, a
+dupla mais pesada, e a luta desacelera junto; a 5,37 e 7,16 MHz e no R800, 60 nas duas. No R800, com o V9968 em 98h, algumas
+emendas das faixas do chão trocam de rolagem dentro da linha (cerca de 100 pontos): o turbo R espera entre dois acessos ao VDP,
+e R#26 e R#27 não cabem juntos no fim da linha.
+
 ## Mais lutadores
 
-Até nove cabem hoje: cada um é uma seção de `luta.cfg` com as mesmas 25 animações, a folha em `[cenario]` e, em `luta.py`, o
+São onze hoje, e cabem doze: cada um é uma seção de `luta.cfg` com as mesmas 25 animações, a folha em `[cenario]` e, em `luta.py`, o
 nome, as frases, o lugar na seleção (`GRID`) e na escada (`LADDER`). O que falta a um lutador é substituído: sem retrato,
 o rosto da pose ampliado; sem tema, a música gravada. Duas espécies de folha: uma pose por célula, ou faixas com rótulo e
 várias poses viradas para a direita (`nome_tipo: faixas`). Uma pose vai até 112 x 128 pontos, e cada lutador até 24 páginas
 de 16 KB na VRAM, com as sombras do Super; os mais largos (`birdie`, `rose`) andam com quatro quadros por isso.
+
+As frases do vencedor ficam no banco de `fases.asm`, um bit por ponto; `diz` desenha a dele na VRAM quando a luta acaba.
 
 As poses e as animações dos lutadores ficam em dois bancos da ROM só delas. `anim_ptr`, `step_ptr` e `posture` trazem oito
 bytes por vez para a RAM (`far8`) e guardam os últimos de cada jogador, porque quase sempre são os mesmos.

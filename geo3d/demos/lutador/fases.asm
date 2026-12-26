@@ -207,6 +207,10 @@ proxima:
         ret
 ; the winner's screen: if it is the player, the next fight
 adianta:
+        call diz
+        ld a, (arc)
+        or a
+        ret z
         ld a, (wins1)
         cp 2
         ret nz
@@ -225,6 +229,72 @@ adianta:
         dw place4
         xor a
         ld (ldone), a
+        ret
+; what the winner, IX, says: 30 lines of a bit a dot, to the sprites' 4 bits
+diz:    ld a, (ix + O_WHO)
+        add a, a
+        ld b, a
+        ld a, (frase)
+        add a, b
+        add a, a
+        ld l, a
+        ld h, 0
+        ld de, FRASES
+        add hl, de
+        ld a, (hl)
+        inc hl
+        ld h, (hl)
+        ld l, a
+        ld a, 2                         ; bank 2, line 1472
+        ld b, 28
+        call wregi
+        ld a, 11
+        ld b, 14
+        call wregi
+        ld c, (hl)                      ; C = bytes a line
+        inc hl
+        ld de, 0x6000
+        ld b, 30
+di_1:   push bc
+        ld a, e
+        di
+        out (VDP_CTRL), a
+        ld a, d
+        out (VDP_CTRL), a
+        ei
+        ld b, c
+di_2:   push bc
+        ld c, (hl)
+        inc hl
+        call di_4
+        pop bc
+        djnz di_2
+        ld a, 22                        ; nothing after them
+        sub c
+        jr z, di_3
+        ld b, a
+di_5:   push bc
+        ld c, 0
+        call di_4
+        pop bc
+        djnz di_5
+di_3:   ex de, hl
+        ld bc, 128
+        add hl, bc
+        ex de, hl
+        pop bc
+        djnz di_1
+        ret
+di_4:   ld b, 4                         ; 8 dots
+di_6:   xor a
+        rlc c
+        jr nc, di_7
+        or 0x10
+di_7:   rlc c
+        jr nc, di_8
+        or 0x01
+di_8:   out (VDP_DATA), a
+        djnz di_6
         ret
 ; the match is over
 fz_fim:  ld a, 1

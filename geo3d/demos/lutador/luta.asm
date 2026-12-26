@@ -1564,15 +1564,7 @@ wn_3:   push bc
         ld hl, wn_v
         call linha
         pop af
-        add a, a                        ; what he says
-        ld b, a
-        ld a, (frase)
-        add a, b
-        add a, a
-        ld e, a
-        ld d, 0
-        ld hl, T_FRASE
-        add hl, de
+        ld hl, T_FRASE                  ; what he says
         push hl
         ld hl, wn_f
         ld de, wx
@@ -4522,10 +4514,8 @@ ov_1:   ld a, 255
         ld de, 0xBE00 - 288
         call stpal
         pop ix
-        ld a, (arc)                     ; the ladder's next fight begins to load
-        or a
-        push ix
-        call nz, fa_5
+        push ix                         ; his phrase, and the ladder's next fight begins to load
+        call fa_5
         pop ix
         ld a, (cam)                     ; he stands in the middle, alone
         add a, 128
