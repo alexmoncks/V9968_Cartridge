@@ -289,6 +289,9 @@ contt:  equ 0xCD1A
 adiant: equ 0xCD23                      ; 1: the winner's screen: STAGE and WHO2 are the next fight's
 curto:  equ 0xCD24                      ; 1: BGLOAD does 128 bytes at a time
 mfalta: equ 0xCD22                      ; not 0: the next fight is not all here
+hbuf:   equ 0xCD30                      ; address and 8 bytes each: what FAR8 brings; f2's from CD50 on
+sbuf:   equ 0xCD3A
+pbuf:   equ 0xCD44
 mvai:   equ 0xCD1B                      ; not 0: he wants to go on
 b1h:    equ 0xCD1C                      ; 2
 b1a:    equ 0xCD1E
@@ -1786,6 +1789,11 @@ posture:
         ld e, (ix + O_POSES)
         ld d, (ix + O_POSES + 1)
         add hl, de
+        ld a, (ix + O_KIND)
+        or a
+        ld de, pbuf
+        ld a, POSEBANK
+        call z, far8
         push hl
         pop iy
         bit 0, (ix + O_MIR)
@@ -3033,12 +3041,12 @@ oi_2:
         ld hl, T_COMUM
         ld (oseg), hl
         if SELE
-        ld a, 4
+        ld a, NWHO
         call th_at
         ld de, mqst
         ld bc, 6
         ldir
-        ld a, 4 + 1
+        ld a, NWHO + 1
         ld (mqth), a
         endif
         ld hl, 0
@@ -3824,6 +3832,53 @@ anim_ptr:
         ld e, (ix + O_ANIMS)
         ld d, (ix + O_ANIMS + 1)
         add hl, de
+        ld a, (ix + O_KIND)
+        or a
+        ret nz
+        ld de, hbuf
+        ld a, ANIMBANK
+; HL -> 8 bytes of the bank A, by way of the place DE (f2's is 32 on), which keeps the last ones. BC goes through
+far8:   push af
+        db 0xDD, 0x7D                   ; LD A, IXL
+        cp f2 & 0xFF
+        jr nz, fr_0
+        ld a, e
+        add a, 32
+        ld e, a
+fr_0:   ld a, (de)
+        cp l
+        jr nz, fr_1
+        inc e
+        ld a, (de)
+        cp h
+        jr nz, fr_2
+        inc e
+        ex de, hl
+        pop af
+        ret
+fr_2:   dec e
+fr_1:   pop af
+        push bc
+        ld (0x7000), a
+        ex de, hl
+        ld (hl), e
+        inc l
+        ld (hl), d
+        inc l
+        ex de, hl
+        push de
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        pop hl
+        ld a, 1
+        ld (0x7000), a
+        pop bc
         ret
 ; HL -> the step: pose, dx (forward), dy, time, event
 step_ptr:
@@ -3841,9 +3896,17 @@ step_ptr:
         add hl, hl
         add hl, hl
         add hl, de
+        ld a, (ix + O_KIND)
+        or a
+        jr z, sp_f
         ld de, T_STEP
         add hl, de
         ret
+sp_f:   ld de, T_STEPF
+        add hl, de
+        ld de, sbuf
+        ld a, ANIMBANK
+        jr far8
 flags:  call anim_ptr                   ; A = the animation's flags
         inc hl
         ld a, (hl)

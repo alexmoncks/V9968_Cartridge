@@ -43,7 +43,7 @@ th_1:   ld de, mqst
         ld (oleft), hl
         ld (oseg), hl
         ret
-; HL -> the song A (4: the menus'): its place, 6 bytes, and its instruments; Z: there is none
+; HL -> the song A (NWHO: the menus'): its place, 6 bytes, and its instruments; Z: there is none
 th_at:  ld l, a
         ld h, 0
         add hl, hl
@@ -173,12 +173,12 @@ qmenu:  ld a, (vrdy)
         ld a, b
         or a
         ret z
-qm_1:   ld a, 4                         ; (after a fight they load again)
+qm_1:   ld a, NWHO                      ; (after a fight they load again)
         call theme
         call pronta
         ret nz
         ld hl, mqst
-        ld a, 4
+        ld a, NWHO
         jp qgo
         endif
 ; silence

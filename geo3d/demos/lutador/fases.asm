@@ -164,19 +164,12 @@ es_7:   ld a, (hl)
         dw sfx
         ret
 ; the grid, as in the original: who is in each place (0FFh: not here)
-quem:   db 0, 3, 2, 1
-        db 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
+quem:   db QUEM0, QUEM1, QUEM2, QUEM3, QUEM4, QUEM5, QUEM6, QUEM7, QUEM8, QUEM9, QUEM10, QUEM11
 
 ; ---------------------------------------------------------------- the ladder
 ; stage, who, and who if that is the player
-fases:  db 7, 2, 1
-        db 5, 0, 1
-        db 2, 3, 2
-        db 6, 1, 0
-        db 1, 2, 0
-        db 4, 3, 1
-        db 3, 0, 2
-        db 0, 0xFF, 0
+fases:  db FA0A, FA0B, FA0C, FA1A, FA1B, FA1C, FA2A, FA2B, FA2C, FA3A, FA3B, FA3C
+        db FA4A, FA4B, FA4C, FA5A, FA5B, FA5C, FA6A, FA6B, FA6C, FA7A, FA7B, FA7C
 ; HL -> the stage A of the ladder
 fase_a: ld e, a
         add a, a
@@ -541,16 +534,23 @@ gr_1:   push bc
         add hl, de
         pop de
         ld a, (hl)
-        inc a
-        ld a, b
-        jr nz, gr_2
-        ld a, 8                         ; "?"
-gr_2:   ld c, 0
+        cp 0xFF
+        ld c, 8                         ; "?"
+        jr z, gr_2
+        push de
+        ld e, a
+        ld d, 0
+        ld hl, icones
+        add hl, de
+        ld c, (hl)
+        pop de
+gr_2:   ld a, c
+        ld c, 0
         call icone
         pop bc
         inc b
         ld a, b
-        cp 11
+        cp 12
         jr c, gr_1
         ret
 ; the eight fights: those won, the next, the unknown
@@ -668,7 +668,8 @@ lugares:
         db 192, 209, 50, 182, 57        ; buda: TAILANDIA
         db 0, 137, 40, 108, 47          ; rua
         db 0, 137, 40, 108, 47          ; festa
-icones: db 0, 3, 2, 1
+icones: db ICO0, ICO1, ICO2, ICO3, ICO4, ICO5, ICO6, ICO7, ICO8, ICO9, ICO10, ICO11
+casas:  db CASA0, CASA1, CASA2, CASA3, CASA4, CASA5, CASA6, CASA7, CASA8, CASA9, CASA10, CASA11 ; his place in the grid
 degraus:
         db 107, 122, 128, 122, 149, 122, 170, 122
         db 149, 152, 170, 152, 191, 152, 212, 152
@@ -802,10 +803,10 @@ mc_1:   ld a, l
         push de
         ld e, a
         ld d, 0
-        ld hl, icones
+        ld hl, casas
         add hl, de
         ld a, (hl)
-        ld c, a                         ; column, all of them in the first row so far
+        ld c, a                         ; column
         and 3
         ld b, a
         add a, a

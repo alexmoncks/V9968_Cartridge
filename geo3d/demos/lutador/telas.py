@@ -80,6 +80,7 @@ def selection(folder, sheets, places, face=(9, 9, 0, 0)):
             else: ImageDraw.Draw(b).text((10 * K, 15 * K), "?", font=ImageFont.load_default(20 * K), fill=(240, 130, 20), anchor="mm")
             ImageDraw.Draw(b).rectangle([0, 0, 21 * K - 1, 30 * K - 1], outline=(230, 230, 240), width=K); L.append(np.array(b.resize((21, 30), Image.BOX)).astype(float))
         ic = np.hstack(L)
+    ic = np.hstack([ic, np.zeros((30, 21, 3))]); [ic.__setitem__(np.s_[:, 21 * k:21 * k + 21], a) for k, a in sheets.get("_icons", {}).items()]
     put(ic, 0, 0); put(np.repeat((ic @ [.3, .59, .11])[..., None], 3, 2) * .85, 0, 30)
     if has("globo.png"): g = rgba("globo.png"); put(g, 0, 60, g[..., 3] > 127)
     else: y, x = np.mgrid[:73, :108]; m = ((x - 53.8) / 53) ** 2 + ((y - 36) / 35.4) ** 2 <= 1; put(np.where(((np.sin(x / 9) + np.cos(y / 8 + x / 14)) > .6)[..., None], [240, 230, 120], [60, 130, 220]) * 1., 0, 60, m)
@@ -106,5 +107,10 @@ def other(cols, who):
     if who == "ryu": k = (c.max(1) - c.min(1) < 62) & (c.max(1) > 60); o[k] = c[k] * [.42, .52, .92]
     elif who == "charlie": k = (g > r * 1.25) & (g > b); y_ = (r > 150) & (b < .4 * r) & (g > .5 * r); o[k] = np.stack([g[k] * .75, g[k] * .5, g[k] * .28], 1); o[y_] = c[y_] * [.45, .75, 1] + [0, 0, 60]
     elif who == "chunli": k = (b > r * 1.3) & (b > 60); o[k] = np.stack([b[k] * .85, g[k] * .35, b[k] * .3], 1)
+    elif who == "birdie": k = (c.max(1) - c.min(1) < 45) & (c.max(1) > 30); o[k] = c[k] * [1.25, .75, 1.5]; y_ = (r > 180) & (g > 170) & (b < 130); o[y_] = c[y_] * [1, .45, .9] + [0, 0, 60]
+    elif who == "adon": k = (b > r) & (b > 60); o[k] = np.stack([b[k] * .95, g[k] * .45, b[k] * .25], 1)
+    elif who == "akuma": k = (c.max(1) - c.min(1) < 40) & (c.max(1) > 30); o[k] = c[k] * [1.7, 1.35, .7]
+    elif who == "rose": k = (r > 1.5 * g) & (b > .28 * r) & (r > 90); o[k] = np.stack([g[k] * .6 + 20, r[k] * .45, r[k] * .9], 1)
+    elif who == "dan": k = (r > g + 28) & (b > g + 4); o[k] = np.stack([g[k] * .7, r[k] * .92, b[k] * .75], 1)
     else: k = (r > 90) & (g < .5 * r) & (b < .5 * r); o[k] = np.stack([g[k] * .5, r[k] * .66, r[k] * .42], 1)
     return np.clip(o, 0, 255)
