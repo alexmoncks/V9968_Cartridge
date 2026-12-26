@@ -19,6 +19,7 @@
         jp caras
         jp adianta
         jp veloc
+        jp gira
 
 SHEET:  equ 3                           ; the sheet's lines / 256, in bank 5
 ZFIM:   equ 34
@@ -271,6 +272,7 @@ proxima:
 ; the winner's screen: if it is the player, the next fight
 adianta:
         call diz
+        call quadro
         ld a, (arc)
         or a
         ret z
@@ -292,6 +294,79 @@ adianta:
         dw place4
         xor a
         ld (ldone), a
+        ret
+; the winner's picture: the part 13, a page of its own
+quadro: push ix
+        ld a, (ix + O_WHO)
+        push af
+        ld l, a
+        ld h, 0
+        ld d, h
+        ld e, l
+        add hl, hl
+        add hl, hl
+        add hl, de                      ; 5 bytes each
+        ld de, VITLO
+        add hl, de
+        ld (segs + 4 * 13 + 1), hl
+        ld hl, segs + 4 * 13
+        ld (hl), 1
+        inc hl
+        inc hl
+        inc hl
+        ld (hl), 0
+        xor a
+        ld (lidx + 13), a
+        ld a, 13
+        call b1
+        dw need
+        pop af
+        ld l, a
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ld d, h
+        ld e, l
+        add hl, hl
+        add hl, de
+        ld de, T_VITP
+        add hl, de
+        ld a, PS_RYU * 16
+        call b1
+        dw ro_p
+        pop ix
+        ret
+; the background of a round that a Super ends: always the same picture, its 12 colours go round
+gira:   ld a, (kot)
+        rrca
+        ret c
+        ld b, a
+        ld a, 125
+        sub b
+gi_1:   sub 28
+        jr nc, gi_1
+        add a, 28
+        ld l, a                         ; x 36
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        ld d, h
+        ld e, l
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, de
+        ld de, MPTURN - 3 * 244
+        add hl, de
+        ld (opalp), hl
+        ld a, 244
+        ld (opal1), a
+        ld a, 12
+        ld (opaln), a
+        ld a, MENUBANK
+        ld (opal), a
         ret
 ; what the winner, IX, says: 30 lines of a bit a dot, to the sprites' 4 bits
 diz:    ld a, (ix + O_WHO)
@@ -373,7 +448,7 @@ di_a:   pop hl
         inc d
 di_c:   djnz di_1
         ret
-di_9:   ld de, sbuf                     ; HL -> 8 bytes of the phrases' bank
+di_9:   ld de, dbuf                     ; HL -> 8 bytes of the phrases' bank
         ld a, FRBANK
         call b1
         dw far8

@@ -18,7 +18,8 @@ PHRASES = dict(ryu=("O caminho ainda é longo.|Treine e volte a lutar.", "Não b
                rose=("As cartas já sabiam|como isto acabaria.", "Seu destino mudou hoje.|Siga em paz."), akuma=("Você não vale|a minha força.", "Fraco demais!|Volte quando for digno."), dan=("Viu só? Estilo Saikyo!|O mais forte de todos!", "Pai, esta foi por você!|Quem é o próximo?"),
                sodom=("Banzai! O caminho|do samurai venceu!", "Lutou com honra.|Vamos comer sushi?"), sagat=("O rei do Muay Thai|não perde duas vezes.", "Esta cicatriz lembra|o que é um rival."),
                guy=("Rápido como o vento.|Assim é o Bushin.", "Um só herdeiro.|Um só caminho."), bison=("Tolo! Meu Psycho Power|não tem limites!", "Ajoelhe-se diante|da Shadaloo."))
-GRID = ("ryu", "chunli", "charlie", "ken", "guy", "birdie", "sodom", "adon", "akuma", "rose", "sagat", "dan", "bison"); ICON = {**{w: i for i, w in enumerate(GRID)}, "akuma": 11, "dan": 13}   # places in the choice; the icons of the sheet (8: "?")
+GRID = ("ryu", "chunli", "charlie", "ken", "guy", "birdie", "sodom", "adon", "akuma", "rose", "sagat", "dan", "bison"); VICTORY = dict(ryu=(4, 4, 316, 164), dan=(306, 332, 591, 492), ken=(4, 332, 301, 492), guy=(592, 332, 904, 492), birdie=(333, 496, 664, 656), akuma=(667, 496, 1020, 656), sodom=(343, 667, 681, 827), adon=(4, 832, 366, 992), charlie=(697, 832, 1025, 992), chunli=(4, 996, 270, 1156), sagat=(271, 996, 557, 1156), rose=(589, 1159, 943, 1319), bison=(4, 1323, 297, 1483))   # in the sheet of [rostos] vitoria
+ICON = {**{w: i for i, w in enumerate(GRID)}, "akuma": 11, "dan": 13}   # places in the choice; the icons of the sheet (8: "?")
 LADDER = (((7, "charlie"), (2, "chunli"), (6, "birdie"), (4, "rose"), (1, "sodom"), (5, "sagat"), (3, "akuma"), (0, "bison")),
           ((7, "guy"), (2, "ken"), (6, "charlie"), (4, "rose"), (1, "dan"), (5, "adon"), (3, "sodom"), (0, "bison")))      # two ways: stage, who; if that is the player, whoever is here
 HEADS = dict(bison=(0, 0), charlie=(0, 1), chunli=(0, 2), sagat=(0, 3), dan=(0, 4), guy=(0, 5), birdie=(1, 1), akuma=(1, 2), ryu=(1, 3), ken=(2, 3), sodom=(2, 5), adon=(3, 1), rose=(4, 0))   # row and column in [rostos] icones
@@ -109,6 +110,12 @@ def slanted(t, size, w, h, c, edge=2, k=.2, heavy=1):
     f = ImageFont.load_default(size * 4); im = Image.new("L", (w * 4, h * 4)); d = ImageDraw.Draw(im); b = d.textbbox((0, 0), t, font=f, stroke_width=heavy); d.text(((w * 4 - b[2] + b[0]) // 2 - b[0], (h * 4 - b[3] + b[1]) // 2 - b[1]), t, fill=255, font=f, stroke_width=heavy)
     m = np.array(im.transform(im.size, Image.AFFINE, (1, k, -k * h * 2, 0, 1, 0), Image.BILINEAR).resize((w, h), Image.BOX)) > 105; e = np.zeros_like(m); [e.__ior__(np.roll(np.roll(m, y, 0), x, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1)]
     return np.where(m, c, np.where(e, edge, 0)).astype("u1")
+
+
+def victory(path, box):
+    """The winner's picture: up to 144 x 96 dots in the middle of a page of 16 KB, 4 bits each, and its 15 colours."""
+    a = np.array(Image.open(path).convert("RGB").crop(box)); on = np.abs(a.astype(int) - [248, 0, 248]).max(-1) > 12; h, w = on.shape; k = min(144 / (w * SX), 96 / (h * SY)); s = (int(w * SX * k), int(h * SY * k)); f = lambda z: np.array(Image.fromarray(z.astype("f4")).resize(s, Image.BOX)); q = f(on); c = np.dstack([f(a[..., i] * on) / np.maximum(q, .01) for i in range(3)]); m = q >= .5
+    cols = conv.kmeans(c[m].round().astype("u1"), 15); o = np.zeros((128, 256), "u1"); x = (144 - s[0]) // 2; y = 96 - s[1]; o[y:96, x:x + s[0]] = np.where(m, 1 + conv.near(c.reshape(-1, 3), cols).reshape(m.shape), 0); return (o[:, 0::2] << 4 | o[:, 1::2]).tobytes(), np.vstack([np.zeros((1, 3), "u1"), conv.q5(cols), np.zeros((15 - len(cols), 3), "u1")]).astype("u1").tobytes()
 
 
 def backdrop(k):
@@ -250,6 +257,10 @@ def main():
     else: o = shade(slanted("VS", 54, 80, 64, 1, k=.25), 3, 11, 1); vsc = pal[PSET["fogo"] * 16 + 1:][:15].astype(float) * 255 / 31
     q_ = np.zeros((16, 3), "u1"); q_[1:1 + len(vsc)] = conv.q5(np.array(vsc)); put("T_VSP", q_.tobytes()); big("VS", 80, 1280, o); m_ = slanted("WINNER", 40, 256, 46, 1, 0, k=.2, heavy=9) > 0; assert not m_[:, :48].any() and not m_[:, 208:].any(); o = np.zeros((64, 256), "u1"); o[:46] = np.where(m_, 0, 1); big("WINNER", 0, 1408, o)
     FACE12 = next((ImageFont.truetype(p_, 11) for p_ in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(p_)), None) or ImageFont.load_default(12)   # the default one has no accents
+    p_ = f"{base}/{cfg['rostos'].get('vitoria', '-')}"; VT = [victory(p_, VICTORY[w_]) if os.path.exists(p_) and w_ in VICTORY else (None, q_[1]) for w_, q_ in zip(who4, rs_)]; q_ = big("VIT", 0, 1920, np.zeros((128, 256), "u1"))
+    for i, (d_, c_) in enumerate(VT):                              # without the sheet: the portrait
+        if d_ is None: o = np.zeros((128, 256), "u1"); o[:96, 32:112] = rs_[i][0][:96]; VT[i] = ((o[:, 0::2] << 4 | o[:, 1::2]).tobytes(), c_)
+    put("T_VITP", b"".join(c_ for _, c_ in VT))
     def phrase(t):
         o = np.zeros((32, 176), "u1")
         for i, l_ in enumerate(t.split("|")): f_ = FACE12; im = Image.new("L", (176, 16)); dr_ = ImageDraw.Draw(im); dr_.fontmode = "1"; dr_.text((2, 1), l_.strip(), fill=255, font=f_); assert ImageDraw.Draw(im).textlength(l_.strip(), font=f_) < 174, l_; o[16 * i:16 * i + 16] = np.array(im) > 110
@@ -270,7 +281,8 @@ def main():
         base_[name] = sy; L0[sy:sy + len(a)] = a[:, :256]; L0[sy + len(a):sy + 2 * len(a)] = a[:, 256:]; sy += 2 * len(a); assert sy <= 1024
     for i, f_ in enumerate(fq): layer(f"FAR{i}", f_[:ya])
     layer("FARS", fq[0][ya:]); layer("MIDT", np.where(mask[top:yh], mq[top:yh], 0))
-    L1[yh:H] = mq[yh:, :256]; L1[256 + yh:256 + H] = mq[yh:, 256:]; L1[512:512 + H] = backdrop(0); L1[768:768 + H] = backdrop(1)
+    L1[yh:H] = mq[yh:, :256]; L1[256 + yh:256 + H] = mq[yh:, 256:]; p_ = f"{base}/{cfg['telas'].get('super', '-')}"; sf_ = np.load(p_) if os.path.exists(p_) else None       # a picture and what its 12 colours go through
+    L1[512:512 + H] = backdrop(0) if sf_ is None else 96 + arenas.NC + sf_["ix"]; L1[768:768 + H] = backdrop(1) if sf_ is None else L1[512:512 + H]; turn = conv.q5(sf_["pal"].transpose(1, 0, 2).astype(float) if sf_ is not None else np.repeat(fogo_[None], 28, 0)).astype("u1").tobytes(); assert len(turn) == 28 * 36
     AR = arenas.read({k_: v for k_, v in cfg["arenas"].items() if os.path.exists(f"{base}/{v.split(';')[0].strip()}")}, base)[:7]
     # ---- the opening, if its video is here
     vid = f"{base}/{C['abertura']}" if "abertura" in C else ""; film = filme.opening(vid, HERE + "/out/abertura.pkl") if os.path.exists(vid) else None
@@ -285,7 +297,7 @@ def main():
         a_ = np.array(Image.open(p_).convert("RGBA").crop((6, 0, 66, 86))); im = np.where(a_[..., 3:] > 127, a_[..., :3], [40, 130, 225]).astype("u1"); a_ = np.array(Image.fromarray(im).resize((21, 30), Image.LANCZOS)).astype(float); a_[[0, -1]] = a_[:, [0, -1]] = (230, 230, 240); return a_
     # ---- the choice of fighters and the ladder: bank 5, lines 256 the wallpaper, 768 its pieces; colours 96-127 and 128-255
     wall, ramp, sh_, on_ = telas.selection(f"{base}/{cfg['telas'].get('selecao', 'folhas/selecao')}", dict(sheets, _icons={ICON[w_]: icon(w_) for w_ in who4 if w_ in ("akuma", "dan", "bison")}), ("U.S.A.", "JAPÃO", "ITÁLIA", "TAILÂNDIA")); V5 = V[5].reshape(1024, 256); V5[256:512] = p0 + np.vstack([wall, wall[:14]]); q_ = conv.kmeans(sh_[on_].round().astype("u1"), 128); V5[768:1024] = 0; V5[768:1024][on_] = p0 + 32 + conv.near(sh_[on_], q_); grounds[1] = np.vstack([ramp[0], q_])
-    menus = b"".join(np.vstack([conv.q5(g_), np.zeros((k - len(g_), 3), "u1")]).astype("u1").tobytes() for g_ in grounds); dk_ = np.frombuffer(menus[480:960], "u1").reshape(160, 3); step = lambda t: ramp[int(t)] * (1 - t % 1) + ramp[min(3, int(t) + 1)] * (t % 1); menus = (menus + np.round(dk_ * .42).astype("u1").tobytes()).ljust(2048, b"\0") + b"".join(conv.q5(step(i * 3 / 63.001)).astype("u1").tobytes() for i in range(64)); coat = lambda c: np.vstack([np.zeros((1, 3), "u1"), conv.q5(c), np.zeros((15 - len(c), 3), "u1")]).astype("u1").tobytes()
+    menus = b"".join(np.vstack([conv.q5(g_), np.zeros((k - len(g_), 3), "u1")]).astype("u1").tobytes() for g_ in grounds); dk_ = np.frombuffer(menus[480:960], "u1").reshape(160, 3); step = lambda t: ramp[int(t)] * (1 - t % 1) + ramp[min(3, int(t) + 1)] * (t % 1); menus = (menus + np.round(dk_ * .42).astype("u1").tobytes()).ljust(2048, b"\0") + b"".join(conv.q5(step(i * 3 / 63.001)).astype("u1").tobytes() for i in range(64)) + turn; coat = lambda c: np.vstack([np.zeros((1, 3), "u1"), conv.q5(c), np.zeros((15 - len(c), 3), "u1")]).astype("u1").tobytes()
     put("T_COR", b"".join(coat(c) for w_ in who4 for c in (look[w_], telas.other(look[w_], w_)))); pal[p0:p0 + len(grounds[0])] = conv.q5(grounds[0])
     fl = filme.build(film, V, pal, grounds[0], V[5].reshape(1024, 256)[:H]) if film else None
     vel = [float(C["vel_cidade"]), float(C["vel_meio"])]; pe = int(C["pes"]); assert pe == arenas.FEET and int(C["faixa"]) == arenas.STRIP; ys, sp_ = arenas.strips(yc, vel[1]); sp = vel + sp_; stg = [arenas.bank(0, yc, len(ys), w, len(fq), rate, cols, sp)] + [a["bank"] for a in AR]
@@ -293,7 +305,7 @@ def main():
     put("T_PAL", pal.tobytes()[:288])
     # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
     pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, VSM=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
-    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), MPDARK=0x8000 + 1440, MPRAMP=0x8000 + 2048, SHNEXT=80 * 256 + 200, SHLOCY=190, CODEBANK=add([b""]), FRBANK=add([frb.ljust(0x4000, b"\0")]), POSEBANK=add([bytes(bp).ljust(0x4000, b"\0")]), ANIMBANK=add([bytes(ba).ljust(0x4000, b"\0")]), STAGEBANK=add([arenas.dark(b) for b in stg]))
+    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), MPDARK=0x8000 + 1440, MPRAMP=0x8000 + 2048, MPTURN=0x8000 + 2048 + 64 * 96, SHNEXT=80 * 256 + 200, SHLOCY=190, CODEBANK=add([b""]), FRBANK=add([frb.ljust(0x4000, b"\0")]), POSEBANK=add([bytes(bp).ljust(0x4000, b"\0")]), ANIMBANK=add([bytes(ba).ljust(0x4000, b"\0")]), STAGEBANK=add([arenas.dark(b) for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
         ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 512) * 4
@@ -325,6 +337,7 @@ def main():
     # what the opening needs on time stays as it is: parts 0 to 10, its fighters' first poses and the first pictures of its two stages
     PACK = "--inteira" not in sys.argv; CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 11) for i, L_ in enumerate(SEGS) for k in L_]; FP = {w: [(PV[w][128 * p:128 * p + 128].tobytes(), p, fl and p < first[w]) for p in range(32) if p < first[w] or PV[w][128 * p:128 * p + 128].any()] for w in who4}
     for w_ in who4: want += FP[w_]
+    want += [(d_, 47, False) for d_, _ in VT]
     for a in AR: want += [(d, k, a["name"] in dm2 and k < 8 or k >= 16) for k, d in a["pages"]]          # (and what moves, which loads during the fight)
     raw = {d for d, _, r_ in want if d and r_}; soft = list(dict.fromkeys(d for d, _, _ in want if d and d not in raw)); pk = PACK and lz.pack(soft) or [b""] * len(soft); small = {d: p for d, p in zip(soft, pk) if p and len(p) < 0x3000}; room = []; same = {}; short = lambda d: 0 if any(d[5120:]) else 0x8000
     for d in sorted(small, key=lambda d: -len(small[d])):          # the fullest bank with room for it
@@ -344,7 +357,8 @@ def main():
     print(f"compactadas: {len(small)} páginas, {len(small) * 16} KB em {len(room) * 16} KB; inteiras: {len(same) - len(small)}")
     fheads = []
     for w_ in who4: fheads.append((len(FP[w_]), len(ent), len(FP[w_]) - first[w_])); ent += b"".join(entry(d, k) for d, k, _ in FP[w_])
-    put("T_LOAD", ent); put("T_FACE", bytes(face[w_] for w_ in who4)); put("T_FLOAD", b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + bytes([s_]) for n, o_, s_ in fheads)); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
+    q["VITLO"] = len(ent); ent += b"".join(entry(d_, 47) for d_, _ in VT)
+    put("T_LOAD", ent); q["VITLO"] += lab["T_LOAD"]; put("T_FACE", bytes(face[w_] for w_ in who4)); put("T_FLOAD", b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + bytes([s_]) for n, o_, s_ in fheads)); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
     if fl: put("T_DEMO", filme.demos(cfg["demo"], names, 0x8000 + len(b1), {w: i for i, w in enumerate(who4)}, {n: i for i, n in enumerate(["patio"] + [a["name"] for a in AR])}))
     assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
     at_ = lambda w_: who4.index(w_) if w_ in who4 else 255; sub = lambda i, w_: next(at_(x) for x in ("dan", "ryu", "ken", "charlie") if x in who4 and x != w_); L8 = [(s_ if s_ < len(stg) else 0, at_(w_) if w_ in who4 else [at_("ryu"), at_("ken")][i % 2] if "ken" in who4 else 0, sub(i, w_)) for T_ in LADDER for i, (s_, w_) in enumerate(T_)]
@@ -359,7 +373,7 @@ def main():
         if r.returncode or r.stderr: sys.exit(r.stderr)
         ab[q["CODEBANK"] - 2] = open(out + "/b2.bin", "rb").read(); assert len(ab[q["CODEBANK"] - 2]) == 0x4000
         rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 26, "a ROM passaria de 64 MB, o limite do ASCII16-X"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
-    np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); np.savez_compressed(out + "/poses.npz", **{str(i): PV[w_] for i, w_ in enumerate(who4)}); open(out + "/b1.bin", "wb").write(b1); open(out + "/bp.bin", "wb").write(bp); open(out + "/ba.bin", "wb").write(ba); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
+    np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); np.savez_compressed(out + "/poses.npz", **{str(i): PV[w_] for i, w_ in enumerate(who4)}); np.savez_compressed(out + "/vitoria.npz", vit=np.array([np.frombuffer(d_, "u1") for d_, _ in VT]), frase=np.array([phrase(PHRASES[w_][k_]) for w_ in who4 for k_ in (0, 1)])); open(out + "/b1.bin", "wb").write(b1); open(out + "/bp.bin", "wb").write(bp); open(out + "/ba.bin", "wb").write(ba); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
     print(f"{len(stg)} arenas; tabelas {len(b1)}, {len(bp)} e {len(ba)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))
 
 

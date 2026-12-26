@@ -147,13 +147,18 @@ no openMSX, só o deste projeto lê mais de 8 (`RomAscii16X.cc` escolhe a flash 
 
 ## Mais lutadores
 
-São onze hoje, e cabem doze: cada um é uma seção de `luta.cfg` com as mesmas 25 animações, a folha em `[cenario]` e, em `luta.py`, o
+São treze, o máximo da grade de seleção: cada um é uma seção de `luta.cfg` com as mesmas 25 animações, a folha em `[cenario]` e, em `luta.py`, o
 nome, as frases, o lugar na seleção (`GRID`) e na escada (`LADDER`). O que falta a um lutador é substituído: sem retrato,
-o rosto da pose ampliado; sem tema, a música gravada. Duas espécies de folha: uma pose por célula, ou faixas com rótulo e
-várias poses viradas para a direita (`nome_tipo: faixas`). Uma pose vai até 112 x 128 pontos, e cada lutador até 24 páginas
+o rosto da pose ampliado; sem tema, a música gravada. Três espécies de folha: uma pose por célula;
+faixas com rótulo e várias poses viradas para a direita (`nome_tipo: faixas`); ou poses soltas num fundo liso, também para a
+direita (`soltas`; `nome_dentro` diz a altura e a largura mínimas). Uma pose vai até 112 x 128 pontos, e cada lutador até 24 páginas
 de 16 KB na VRAM, com as sombras do Super; os mais largos (`birdie`, `rose`) andam com quatro quadros por isso.
 
-As frases do vencedor ficam no banco de `fases.asm`, um bit por ponto; `diz` desenha a dele na VRAM quando a luta acaba.
+A escada tem dois caminhos (`LADDER`), sorteados na seleção. As frases ficam num banco só delas, um bit por ponto; `diz`
+desenha a do vencedor na VRAM quando a luta acaba, e `quadro` carrega a imagem dele (`vitoria` em `[rostos]`).
+
+Um round que acaba num Super tem outro fundo (`super` em `[telas]`): uma imagem só, de 12 cores, e 28 passos de paleta que
+`gira` manda um a cada dois quadros. A animação original é isso mesmo: 28 quadros do mesmo desenho, com as cores andando.
 
 As poses e as animações dos lutadores ficam em dois bancos da ROM só delas. `anim_ptr`, `step_ptr` e `posture` trazem oito
 bytes por vez para a RAM (`far8`) e guardam os últimos de cada jogador, porque quase sempre são os mesmos.

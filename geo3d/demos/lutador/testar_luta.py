@@ -7,7 +7,7 @@ import json, os, random, subprocess, sys
 import numpy as np
 from PIL import Image
 port = (sys.argv + ["98"])[1]; N = int((sys.argv + ["", "24"])[2] or 24) if len(sys.argv) > 2 else 24; D = os.path.dirname(os.path.abspath(__file__)) + "/out/luta"; T = D + "/teste" + port; os.makedirs(T, exist_ok=True)
-E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); BP, BA = (np.frombuffer(open(D + f"/{n_}.bin", "rb").read(), "u1").astype(int) for n_ in ("bp", "ba")); g = lambda n, b=B: b[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int); pal0 = pal.copy()
+E = json.load(open(D + "/luta.json")); V = np.fromfile(D + "/vram.bin", "u1").reshape(16, 0x40000); B = np.frombuffer(open(D + "/b1.bin", "rb").read(), "u1").astype(int); ROM = open(D + "/LUTA_98.ROM", "rb").read(); VIT = np.load(D + "/vitoria.npz"); BP, BA = (np.frombuffer(open(D + f"/{n_}.bin", "rb").read(), "u1").astype(int) for n_ in ("bp", "ba")); g = lambda n, b=B: b[E[n] - 0x8000:]; pal = np.load(D + "/pal.npy").astype(int); pal0 = pal.copy()
 L0, L1 = V[0].reshape(1024, 256), V[1].reshape(1024, 256); d4 = lambda b: np.stack([V[b] >> 4, V[b] & 15], -1).reshape(2048, 256); S4 = {2: d4(2)}; PZ = np.load(D + "/poses.npz"); PO = {i: np.stack([PZ[str(i)] >> 4, PZ[str(i)] & 15], -1).reshape(4096, 256) for i in range(E["NWHO"])}; AR = np.load(D + "/arenas.npz"); NW, NS = E["NWHO"], E["NSTAGE"]; ROM = open(f"{D}/LUTA_{port}.ROM", "rb").read(); SB = lambda s: np.frombuffer(ROM[(E["STAGEBANK"] + s) * 0x4000:][:0x4000], "u1").astype(int)      # a stage: numbers, 160 colours, offsets
 rnd = random.Random(int(os.environ.get("SEED", 11))); K = [(8, 0x10), (8, 0x80), (8, 0x20), (8, 0x40), (5, 0x80), (5, 0x20), (2, 0x40), (5, 1), (3, 1), (5, 8), (2, 0x80), (3, 2)] + ([(3, 0x80), (4, 2), (3, 0x40), (4, 1), (5, 4), (4, 0x10), (5, 0x40), (3, 0x20), (4, 0x20)] if os.environ.get("DOIS") else [])
 t = 0; ev = []; WHO = [int(c, 36) for c in os.environ.get("QUEM", "".join("0123456789abc"[rnd.randrange(n_)] for n_ in (NW, NW, NS)))]          # first, second fighter, stage
@@ -71,7 +71,8 @@ for i in range(N):
     WHO = [int(v) for v in m[0x165:0x168]]; colours(); cam = m[12]; st_ = SB(WHO[2]); o = st_[512 + 16 * cam:][:16]; YC = st_[1]; ys = E["ys"][WHO[2]]; n += 1
     ch = int(m[0x7F]); sf = int(m[0xFCB]); vs = int(m[0xFCD]); bgf = m[1] | 256 if sf else 0
     if (m[0x1F] or vs or ch) and not sf: pal[96:244] = np.round(pal[96:244] * .42)
-    if sf: pal[244:256] = g("T_RAIOS")[36:72].reshape(12, 3)
+    if sf:                                                                 # the turn of its colours that is on show
+        turn = np.frombuffer(ROM[2 * 0x4000 + E["MPTURN"] - 0x8000:][:28 * 36], "u1").reshape(28, 12, 3).astype(int); a_ = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float)[14:226, 32:288]; b_ = L1[512:724].astype(int) - 244; ok_ = b_ >= 0; pal[244:256] = min(turn, key=lambda p_: np.median(np.abs(a_ - (p_[np.maximum(b_, 0)] * 255 / 31)).max(-1)[ok_]))
     if m[0xFCC]: pal[81:96] = g("T_AZUL")[3:48].reshape(15, 3)
     else: pal[81:96] = 31
     if bgf: bg = L1[(512 if not bgf & 4 else 768):][:212].copy()
@@ -114,8 +115,8 @@ for i in range(N):
                 if vv < 198: s.add(88, 113, tl("VS", 80, 64), 3 if vv < 188 else 5); nm(WHO[0], 48, 149); nm(WHO[1], 208, 149)
                 s.add(12 - e_, 37, tl("ROSTO_" + up[WHO[0]], 80, 112), 2); s.add(164 + e_, 37, tl("ROSTO_" + up[WHO[1]], 80, 112), 4, mir=1)
             else:
-                w_ = WHO[0 if m[0x7C] == 2 else 1]; ro(w_, 2); b_ = (m[1] - alt) >> 1 & 31; b_ = 2 * (b_ if b_ < 16 else ~b_ & 15); pal[81] = 31, b_, b_; s.add(48, 11, tl("WINNER", 256, 48)[:, 48:208], 5); s.add(0, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(208, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(88, 59, tl("ROSTO_" + up[w_], 80, 112), 2); nm(w_, 210, 85); s.add(170, 103, tl("VENCEU", 80, 16), 0); s.add(40, 172, tl(f"FRASE{w_}{m[0xFCE]}", 176, 32), 0)
-                for x_, y_, w2, h2 in ((28, 167, 200, 1), (28, 208, 200, 1), (28, 167, 1, 42), (227, 167, 1, 42)): one(x_, y_, w2, h2, "BRANCO")
+                w_ = WHO[0 if m[0x7C] == 2 else 1]; pal[32:48] = g("T_VITP")[48 * w_:][:48].reshape(16, 3); v_ = VIT["vit"][w_].reshape(128, 128); S4[2][1920:2048] = np.stack([v_ >> 4, v_ & 15], -1).reshape(128, 256); S4[2][1472:1504, :176] = VIT["frase"][2 * w_ + int(m[0xFCE])]; b_ = (m[1] - alt) >> 1 & 31; b_ = 2 * (b_ if b_ < 16 else ~b_ & 15); pal[81] = 31, b_, b_; s.add(48, 11, tl("WINNER", 256, 48)[:, 48:208], 5); s.add(0, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(208, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(14, 67, tl("VIT", 144, 96), 2); nm(w_, 210, 85); s.add(170, 103, tl("VENCEU", 80, 16), 0); s.add(40, 172, tl("FRASE", 176, 32), 0)
+                for x_, y_, w2, h2 in ((28, 167, 200, 1), (28, 208, 200, 1)): one(x_, y_, w2, h2, "BRANCO")
                 s.add(29, 168, tl("PRETO", 16, 16), 0, 1, 198, 40)
             e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; d = int((~ok).sum())
             if alt == 1 or d < best[0]: best = d, ok, e, s

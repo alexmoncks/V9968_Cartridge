@@ -294,6 +294,7 @@ curto:  equ 0xCD24                      ; 1: BGLOAD does 128 bytes at a time
 mfalta: equ 0xCD22                      ; not 0: the next fight is not all here
 hbuf:   equ 0xCD30                      ; address and 8 bytes each: what FAR8 brings; f2's from CD50 on
 sbuf:   equ 0xCD3A
+dbuf:   equ 0xCD70
 pbuf:   equ 0xCD44
 mvai:   equ 0xCD1B                      ; not 0: he wants to go on
 b1h:    equ 0xCD1C                      ; 2
@@ -641,6 +642,8 @@ fa_4:   ld hl, 0x800C
 fa_5:   ld hl, 0x800F
         jr fa_g
 fa_6:   ld hl, 0x8012
+        jr fa_g
+fa_7:   ld hl, 0x8015
 fa_g:   ld a, CODEBANK
         ld (0x7000), a
         call fa_h
@@ -1510,10 +1513,25 @@ wn_3:   push bc
         djnz wn_3
         call champion
         ld a, (ix + O_WHO)
-        ld hl, 88
-        ld bc, 58 * 256 + PS_RYU
         push af
-        call rosto
+        ld hl, 14                       ; his picture, 144 x 96
+        ld (wx), hl
+        ld l, 66
+        ld (wy), hl
+        ld a, PS_RYU
+        ld (wat), a
+        ld a, G_VIT
+        ld (wpg), a
+        ld a, P_VIT
+        ld (wpat), a
+        ld a, 9
+        ld (wn), a
+        ld a, 16
+        ld (wmx), a
+        ld hl, 64 * 256 + 0x80
+        call ro_1
+        ld hl, 32 * 256 + 0x40
+        call ro_1
         pop af
         push af
         ld bc, 84 * 256 + 210
@@ -1532,8 +1550,8 @@ wn_3:   push bc
         ldi
         ldi
         call place
-        ld hl, wn_c                     ; and its box: four lines, a veil
-        ld b, 5
+        ld hl, wn_c                     ; and its box: two lines, a veil (64 sprites and no more)
+        ld b, 3
 wn_2:   push bc
         call linha
         pop bc
@@ -1555,10 +1573,6 @@ wn_c:   dw 28, 166
         db 1, 200, 1, 0, 0, G_BRANCO, P_BRANCO
         dw 28, 207
         db 1, 200, 1, 0, 0, G_BRANCO, P_BRANCO
-        dw 28, 166
-        db 1, 1, 42, 0, 0, G_BRANCO, P_BRANCO
-        dw 227, 166
-        db 1, 1, 42, 0, 0, G_BRANCO, P_BRANCO
         dw 29, 167
         db 1, 198, 40, 0x40, 0, G_PRETO, P_PRETO
 
@@ -4465,9 +4479,6 @@ ov_1:   ld a, 255
         xor a
         ld (sombra), a
         push ix
-        ld a, (ix + O_WHO)
-        ld c, PS_RYU * 16
-        call rostop
         ld de, 0xBE00 - 288
         call stpal
         pop ix
@@ -4717,6 +4728,9 @@ lg_c:
         jp z, over
         cp 110                          ; the rays are over
         call z, raysoff
+        ld a, (sfin)
+        or a
+        call nz, fa_7
         ld a, (kot)
         if NAR
         cp 236
