@@ -118,6 +118,20 @@ Antes da luta vem o "VS" (`vs_spr`, 3,5 s; um golpe pula) e, no fim, a tela "WIN
 usa três fileiras de sprites (64, 32 e 16 linhas) para não dividir linhas com a faixa e a caixa da frase: são 16 por linha.
 As cores da luta voltam quando o "VS" acaba.
 
+## Seleção e fases
+
+Contra o computador é uma escada de oito lutas, uma por arena (`fases`, em `fases.asm`): PLAYER SELECT, o mapa com o próximo
+adversário ("NEXT"), os vencidos em cinza e o lugar no globo, o raio em Z, o "VS", a luta e o "WINNER". Quem perde tem dez
+segundos para continuar. Com dois jogadores (qualquer tecla do segundo na seleção), os dois escolhem e depois a arena.
+
+O papel de parede das duas telas desce uma linha por retraço, atrás do globo, dos retratos e do véu: a cada dois quadros o VDP
+refaz a página escondida, com uma cópia de 256 x 212 e as peças por cima. As 32 cores dele vão do azul ao rosa e voltam. As
+imagens vêm da pasta `selecao` de `[telas]` (`papel.npz`, `icones.png`, `globo.png`, `titulo.png`); sem ela, `telas.py`
+desenha outras.
+
+`fases.asm` fica num banco só dele, em 8000h, onde o resto do programa tem as tabelas: `fa_0` a `fa_5` chamam esse código, e
+ele chama com `b1` as rotinas que leem as tabelas. A próxima luta começa a carregar no "WINNER", e o raio espera por ela.
+
 ## Como chega a 60 quadros/s
 
 | Parte | Como é feita |

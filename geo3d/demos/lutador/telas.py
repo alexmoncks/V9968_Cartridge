@@ -62,6 +62,36 @@ def fighters(sheets, path, face=(9, 9, 0, 0)):
     return _out(im)
 
 
+def selection(folder, sheets, places, face=(9, 9, 0, 0)):
+    """The choice of fighters and the ladder: wallpaper (242 x 256, 32 shades), the shades' colours in four hues, the sheet
+    of pieces (256 x 256, colours and mask). From the images in the folder; without them, drawn here."""
+    has = lambda n: os.path.exists(f"{folder}/{n}"); rgba = lambda n: np.array(Image.open(f"{folder}/{n}").convert("RGBA")).astype(float)
+    if has("papel.npz"): z = np.load(f"{folder}/papel.npz"); ix, ramp = z["ix"], z["ramp"]
+    else:
+        y, x = np.mgrid[:242, :256]; ix = np.clip(12 + 6 * np.sin((x + 2 * y) * 2 * np.pi / 242 * 2) + 10 * (np.sin(x * np.pi / 32) * np.sin(y * 2 * np.pi / 60.5) > .5), 0, 31).astype("u1"); t = np.linspace(0, 1, 32)[:, None]; ramp = np.stack([np.array(a) * (1 - t) + np.array(b) * t for a, b in (((55, 130, 225), (90, 215, 100)), ((110, 140, 225), (150, 225, 100)), ((160, 145, 205), (215, 230, 90)), ((225, 145, 190), (250, 230, 100)))])
+    S = np.zeros((256, 256, 3)); M = np.zeros((256, 256), bool)
+    def put(a, x, y, m=None): h, w = a.shape[:2]; S[y:y + h, x:x + w] = a[..., :3]; M[y:y + h, x:x + w] = True if m is None else m
+    if has("icones.png"): ic = rgba("icones.png")[:30, :231, :3]
+    else:
+        L = []
+        for k in range(11):
+            b = Image.new("RGB", (21 * K, 30 * K), (60, 160, 230) if k < 4 else (12, 12, 140))
+            if k < 4 and (who := ("ryu", "chunli", "charlie", "ken")[k]) in sheets: c, m = sheets[who][dict(zip(("ryu", "ken", "charlie", "chunli"), face))[who]][:2]; r = np.nonzero(m.any(1))[0][0]; col = np.nonzero(m[r:r + 26].any(0))[0]; mid = (col[0] + col[-1]) // 2; p = Image.fromarray(np.dstack([c, m * 255]).astype("u1")[max(0, r - 3):][:40, max(0, mid - 15):mid + 15], "RGBA").resize((21 * K, 30 * K), Image.LANCZOS); b.paste(p, (0, 0), p)
+            else: ImageDraw.Draw(b).text((10 * K, 15 * K), "?", font=ImageFont.load_default(20 * K), fill=(240, 130, 20), anchor="mm")
+            ImageDraw.Draw(b).rectangle([0, 0, 21 * K - 1, 30 * K - 1], outline=(230, 230, 240), width=K); L.append(np.array(b.resize((21, 30), Image.BOX)).astype(float))
+        ic = np.hstack(L)
+    put(ic, 0, 0); put(np.repeat((ic @ [.3, .59, .11])[..., None], 3, 2) * .85, 0, 30)
+    if has("globo.png"): g = rgba("globo.png"); put(g, 0, 60, g[..., 3] > 127)
+    else: y, x = np.mgrid[:73, :108]; m = ((x - 53.8) / 53) ** 2 + ((y - 36) / 35.4) ** 2 <= 1; put(np.where(((np.sin(x / 9) + np.cos(y / 8 + x / 14)) > .6)[..., None], [240, 230, 120], [60, 130, 220]) * 1., 0, 60, m)
+    def word(t, x, y, w, h, size, fill, edge=(20, 10, 30)):
+        im = Image.new("L", (w * K, h * K)); o = im.copy(); kw = dict(font=next((ImageFont.truetype(p_, size * K) for p_ in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",) if os.path.exists(p_)), None) or ImageFont.load_default(size * K), anchor="mm"); at = (w * K // 2, h * K // 2); ImageDraw.Draw(im).text(at, t, fill=255, **kw, stroke_width=K // 3); ImageDraw.Draw(o).text(at, t, fill=255, stroke_width=K * 5 // 4, **kw); a, b = (np.array(q.resize((w, h), Image.BOX)) > 110 for q in (im, o)); put(np.where(a[..., None], fill, edge) * 1., x, y, a | b)
+    if has("titulo.png"): g = rgba("titulo.png"); put(g, 112, 60, g[..., 3] > 127)
+    else: word("PLAYER SELECT", 112, 60, 99, 15, 13, (255, 200, 60))
+    y, x = np.mgrid[:108, :82]; put(np.full((108, 82, 3), (28, 34, 44.)), 112, 80, (x + y) % 2 == 0)
+    word("NEXT", 200, 80, 28, 9, 9, (150, 235, 255), (0, 40, 120)); [word(t, 64 * i, 190, 64, 9, 7, (255, 170, 60)) for i, t in enumerate(places)]
+    return ix, ramp, S, M
+
+
 def stages(L, path):
     """L: the name and the whole picture of each stage."""
     im = _back(path, (10, 30, 46), (30, 12, 44)); d = ImageDraw.Draw(im); _text(im, (128, 22), "ESCOLHA A ARENA", 15, (255, 224, 32))

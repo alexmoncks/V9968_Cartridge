@@ -689,7 +689,7 @@ bgload: ld a, (ldone)
         if OPL
         ld a, (mon)
         or a
-        jr z, xbg_0
+        jp z, xbg_0
         ld a, (mrem)
         ld hl, mticks
         or (hl)
@@ -698,7 +698,7 @@ xbg_0:
         endif
         ld a, (mode)
         cp 3
-        jr nz, xbg_2
+        jp nz, xbg_2
         if SEQ
         ld a, (mqk)                     ; notes were set just now: that was enough
         or a
@@ -714,15 +714,18 @@ xbg_2:  xor a                           ; the menus leave most of the time free:
         ld hl, (lpos)
         ld a, (mode)
         cp 3
-        jr z, xbg_7
-        jr c, xbg_3
+        jp z, xbg_7
+        jp c, xbg_3
         ld a, (orec + 14)               ; and so do the scenes with one figure or none
         cp 2
-        jr nc, xbg_7
+        jp nc, xbg_7
 xbg_3:  ld a, h
         and 3
+        ld h, a
+        ld a, (curto)
+        or h
         or l
-        jr nz, xbg_7
+        jp nz, xbg_7
         ld a, 7
         ld (lwait), a
 xbg_7:  ld a, (lbusy)
@@ -731,12 +734,12 @@ xbg_7:  ld a, (lbusy)
         if SEQ
         ld a, (vrdy)                    ; a song's instruments, when songs change: before all the rest
         cp 2
-        jr nz, xbg_h
+        jp nz, xbg_h
         ld a, (obig)
         or a
-        jr z, xbg_h
+        jp z, xbg_h
         call pronta
-        jr z, xbg_h
+        jp z, xbg_h
         call oload
         ret nz
 xbg_h:
@@ -744,32 +747,32 @@ xbg_h:
         ld hl, bg_o1                    ; first what cannot wait, in the order each moment asks for
         ld a, (demo)
         or a
-        jr nz, xbg_4
+        jp nz, xbg_4
         ld a, (mode)                    ; the menus: first who will fight, what shows and then the rest
         ld hl, bg_o2
         or a
-        jr z, xbg_4
+        jp z, xbg_4
         cp 3                            ; a fight: what moves in its stage
         ld a, (stkind)
-        jr nz, xbg_c
+        jp nz, xbg_c
         or a
-        jr z, xbg_c
+        jp z, xbg_c
         ld a, (stseg)
         ld c, a
         call left9
-        jr nz, xbg_a
+        jp nz, xbg_a
 xbg_c:
         if SELE
         ld a, (obig)                    ; their music is not here yet: 16 KB of it, a page, and so on
         ld hl, vrdy
         cp (hl)
-        jr z, xbg_f
-        jr c, xbg_f
+        jp z, xbg_f
+        jp c, xbg_f
         ld hl, lalt
         inc (hl)
         ld a, (hl)
         cp 33
-        jr nc, xbg_g
+        jp nc, xbg_g
         call oload
         ret
 xbg_g:  ld (hl), 0
@@ -778,28 +781,35 @@ xbg_f:
         ld a, (who1)
         call partof
         call z, here
-        jr nz, xbg_a
+        jp nz, xbg_a
         ld a, (who2)
         call partof
         call z, here
-        jr nz, xbg_a
+        jp nz, xbg_a
         ld a, (who1)
         call partof
         call left9
-        jr nz, xbg_a
+        jp nz, xbg_a
         ld a, (who2)
         call partof
         call left9
-        jr nz, xbg_a
-        ld hl, bg_o3
+        jp nz, xbg_a
+        ld a, (arc)                     ; the ladder: the next stage
+        or a
+        jp z, xbg_i
+        call stpart
+        call here
+        ld a, c
+        jp nz, xbg_a
+xbg_i:  ld hl, bg_o3
 xbg_4:  ld a, (hl)
         inc hl
         cp 0xFF
-        jr z, xbg_8
+        jp z, xbg_8
         push hl
         ld c, a
         cp 15
-        jr z, xbg_9
+        jp z, xbg_9
         call spare
         ld d, b
         push de
@@ -809,8 +819,8 @@ xbg_4:  ld a, (hl)
         pop de
         pop hl
         cp d
-        jr z, xbg_4
-        jr c, xbg_4
+        jp z, xbg_4
+        jp c, xbg_4
         ld a, c
         ld (lseg), a
         jp lchunk
@@ -826,6 +836,38 @@ xbg_9:
 xbg_a:  ld a, c
         ld (lseg), a
         jp lchunk
+; C = the part of the stage chosen; NZ: none yet
+stpart: ld a, (stage)
+        ld c, 11
+        or a
+        ret z
+        ld hl, slots
+        ld c, 2
+        cp (hl)
+        ret z
+        inc hl
+        ld c, 7
+        cp (hl)
+        ret
+; Z: all the next fight needs is here
+falta:  ld a, (vrdy)
+        cp 2
+        ret nz
+        ld a, (who1)
+        call partof
+        ret nz
+        ld b, 0
+        call whole
+        ret nz
+        ld a, (who2)
+        call partof
+        ret nz
+        ld b, 0
+        call whole
+        ret nz
+        call stpart
+        ret nz
+        jp here
 left9:  push bc
         call left
         pop bc

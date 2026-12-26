@@ -184,7 +184,7 @@ def main():
         m = np.zeros((16, w), bool); x = 1
         for l in t: g_ = np.array([[int(v) for v in r_] for r_ in small[l].split()], bool); m[1:6, x:x + g_.shape[1]] = g_; x += g_.shape[1] + 1
         o = np.zeros_like(m); [o.__ior__(np.roll(np.roll(m, a, 0), b, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]; return np.where(m, c, np.where(o, e, 0)).astype("u1")
-    lab_ = tiny("TIME", 16, 14, 12)[:7]; ray[1:8, 8:24] = np.where(lab_ > 0, lab_, ray[1:8, 8:24]); f("RAIO", ray); f("LEVEL", tiny("LEVEL", 32, 1, 12)); f("PRETO", np.full((16, 16), 2, "u1")); f("VENCEU", shade(slanted("VENCEU!", 13, 80, 16, 1), 10, 4, 1)); f("TEMPO", shade(slanted("TEMPO!", 22, 96, 32, 1), 3, 4, 1)); f("EMPATE", shade(slanted("EMPATE", 21, 96, 32, 1), 3, 4, 1))
+    lab_ = tiny("TIME", 16, 14, 12)[:7]; ray[1:8, 8:24] = np.where(lab_ > 0, lab_, ray[1:8, 8:24]); f("RAIO", ray); f("LEVEL", tiny("LEVEL", 32, 1, 12)); f("PRETO", np.full((16, 16), 2, "u1")); f("AZULZ", np.full((16, 16), 11, "u1")); f("ZDIAG", np.array([[11 if y < 10 and 0 <= x - (22 - 1.4 * y) < 9 or y < 10 and 0 <= x - (22 - 1.4 * y) - .5 < 9 else 0 for x in range(32)] for y in range(16)], "u1")); f("CONTINUA", shade(slanted("CONTINUA?", 11, 64, 16, 1), 10, 4, 1)); f("VENCEU", shade(slanted("VENCEU!", 13, 80, 16, 1), 10, 4, 1)); f("TEMPO", shade(slanted("TEMPO!", 22, 96, 32, 1), 3, 4, 1)); f("EMPATE", shade(slanted("EMPATE", 21, 96, 32, 1), 3, 4, 1))
     yy, xx = np.mgrid[0:16, 0:16]; f("SOMBRA", np.where(((xx - 7.5) / 8) ** 2 + ((yy - 7.5) / 8) ** 2 < 1, 2, 0).astype("u1")); f("HITS", text("HITS", 14, 48, 16, 3)); fire = lambda t, z, w_: shade(slanted(t, z, w_, 32, 1, k=.25), 3, 4, 1); f("KO", fire("K.O.", 27, 80)); f("LUTE", fire("LUTE!", 24, 80)); f("P2", text("2P", 12, 16, 16, 7)); f("CPU", text("CPU", 11, 32, 16, 7))
     def balls(a, b):                                               # rounds won: a ring, or a full one
         y, x = np.mgrid[0:16, 0:16]; o = np.zeros((16, 16), "u1")
@@ -239,9 +239,12 @@ def main():
     vid = f"{base}/{C['abertura']}" if "abertura" in C else ""; film = filme.opening(vid, HERE + "/out/abertura.pkl") if os.path.exists(vid) else None
     # ---- the menus: bank 5, lines 0, 256, 512; each picture its own 160 colours, and the stage's three lights
     tl = cfg["telas"]; pth = lambda n: f"{base}/{tl[n]}" if n in tl else None; grounds = []
-    for i, a in enumerate((filme.title(film) if film and not (pth("titulo") and os.path.exists(pth("titulo"))) else telas.title(sheets, full, pth("titulo")), telas.fighters(sheets, pth("lutador")), telas.stages([(C.get("nome", "PATIO"), full)] + [(a["title"], a["full"]) for a in AR], pth("arena")))):
+    for i, a in enumerate((filme.title(film) if film and not (pth("titulo") and os.path.exists(pth("titulo"))) else telas.title(sheets, full, pth("titulo")), None, telas.stages([(C.get("nome", "PATIO"), full)] + [(a["title"], a["full"]) for a in AR], pth("arena")))):
+        if a is None: grounds.append(None); continue
         px = np.unique(a.reshape(-1, 3).round().astype("u1"), axis=0); c_ = conv.kmeans(a.reshape(-1, 3).round().astype("u1"), k); V[5].reshape(1024, 256)[256 * i:256 * i + H] = (p0 + conv.near(a.reshape(-1, 3), c_).reshape(H, 256)).astype("u1"); grounds.append(c_)
-    menus = b"".join(np.vstack([conv.q5(g_), np.zeros((k - len(g_), 3), "u1")]).astype("u1").tobytes() for g_ in grounds); coat = lambda c: np.vstack([np.zeros((1, 3), "u1"), conv.q5(c), np.zeros((15 - len(c), 3), "u1")]).astype("u1").tobytes()
+    # ---- the choice of fighters and the ladder: bank 5, lines 256 the wallpaper, 768 its pieces; colours 96-127 and 128-255
+    wall, ramp, sh_, on_ = telas.selection(f"{base}/{cfg['telas'].get('selecao', 'folhas/selecao')}", sheets, ("U.S.A.", "JAPÃO", "ITÁLIA", "TAILÂNDIA")); V5 = V[5].reshape(1024, 256); V5[256:512] = p0 + np.vstack([wall, wall[:14]]); q_ = conv.kmeans(sh_[on_].round().astype("u1"), 128); V5[768:1024] = 0; V5[768:1024][on_] = p0 + 32 + conv.near(sh_[on_], q_); grounds[1] = np.vstack([ramp[0], q_])
+    menus = b"".join(np.vstack([conv.q5(g_), np.zeros((k - len(g_), 3), "u1")]).astype("u1").tobytes() for g_ in grounds); dk_ = np.frombuffer(menus[480:960], "u1").reshape(160, 3); step = lambda t: ramp[int(t)] * (1 - t % 1) + ramp[min(3, int(t) + 1)] * (t % 1); menus = (menus + np.round(dk_ * .42).astype("u1").tobytes()).ljust(2048, b"\0") + b"".join(conv.q5(step(i * 3 / 63.001)).astype("u1").tobytes() for i in range(64)); coat = lambda c: np.vstack([np.zeros((1, 3), "u1"), conv.q5(c), np.zeros((15 - len(c), 3), "u1")]).astype("u1").tobytes()
     put("T_COR", b"".join(coat(c) for w_ in who4 for c in (look[w_], telas.other(look[w_], w_)))); pal[p0:p0 + len(grounds[0])] = conv.q5(grounds[0])
     fl = filme.build(film, V, pal, grounds[0], V[5].reshape(1024, 256)[:H]) if film else None
     vel = [float(C["vel_cidade"]), float(C["vel_meio"])]; pe = int(C["pes"]); assert pe == arenas.FEET and int(C["faixa"]) == arenas.STRIP; ys, sp_ = arenas.strips(yc, vel[1]); sp = vel + sp_; stg = [arenas.bank(0, yc, len(ys), w, len(fq), rate, cols, sp)] + [a["bank"] for a in AR]
@@ -249,7 +252,7 @@ def main():
     put("T_PAL", pal.tobytes()[:288])
     # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
     pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, VSM=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
-    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([arenas.dark(b) for b in stg]))
+    q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), MPDARK=0x8000 + 1440, MPRAMP=0x8000 + 2048, SHNEXT=80 * 256 + 200, SHLOCY=190, CODEBANK=add([b""]), STAGEBANK=add([arenas.dark(b) for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
         ia, ib = pad(au["big"]["data"]), pad(au["small"]["data"]); PB = sons.CHUNK * sons.PERBANK; n128 = lambda d: -(-len(d) // 512) * 4
@@ -308,6 +311,9 @@ def main():
     for port in ("98", "88"):
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
+        r = subprocess.run(["z80asm", "-o", out + "/b2.bin", "--label=" + out + "/fases.txt", "fases.asm"], cwd=HERE, capture_output=True, text=True)
+        if r.returncode or r.stderr: sys.exit(r.stderr)
+        ab[q["CODEBANK"] - 2] = open(out + "/b2.bin", "rb").read(); assert len(ab[q["CODEBANK"] - 2]) == 0x4000
         rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 23, "a ROM passaria de 8 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
     np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); np.savez_compressed(out + "/poses.npz", **{str(i): PV[w_] for i, w_ in enumerate(who4)}); open(out + "/b1.bin", "wb").write(b1); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
     print(f"{len(stg)} arenas; tabelas {len(b1)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))

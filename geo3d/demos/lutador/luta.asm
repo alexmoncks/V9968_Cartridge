@@ -275,6 +275,24 @@ hudn:   equ 0xCFCA                      ; 1: the gauges were drawn again
 sfin:   equ 0xCFCB                      ; 1: a Super ended the round: rays behind, no bars
 vst:    equ 0xCFCD                      ; blanks left of the "VS" screen
 faixa:  equ 0xCFD0                      ; 3: the colour of the winner's band
+arc:    equ 0xCD10                      ; 1: the ladder, against the computer (fases.asm)
+fase:   equ 0xCD11                      ; its stage, 0-7
+mdyn:   equ 0xCD12                      ; 1: the menu on show is made again and again
+mshow:  equ 0xCD13                      ; which of its two pages is on show
+mpic:   equ 0xCD14                      ; 1: the wallpaper was the last thing copied
+mscr:   equ 0xCD15                      ; the wallpaper's first line
+mpal:   equ 0xCD16                      ; its colours,
+mpalt:  equ 0xCD17                      ; and pictures since they changed
+zt:     equ 0xCD18                      ; the light's place in the Z, 0 = none
+cont:   equ 0xCD19                      ; "CONTINUA?": seconds left
+contt:  equ 0xCD1A
+adiant: equ 0xCD23                      ; 1: the winner's screen: STAGE and WHO2 are the next fight's
+curto:  equ 0xCD24                      ; 1: BGLOAD does 128 bytes at a time
+mfalta: equ 0xCD22                      ; not 0: the next fight is not all here
+mvai:   equ 0xCD1B                      ; not 0: he wants to go on
+b1h:    equ 0xCD1C                      ; 2
+b1a:    equ 0xCD1E
+b1t:    equ 0xCD20                      ; 2
 vmub:   equ 0xCFFF                      ; BCOUNT when it was last looked at
 vmus:   equ 0xCFF2                      ; 2: blanks until the fight's song takes the place of the "VS" one
 frase:  equ 0xCFCE                      ; which of his two phrases the winner says
@@ -447,6 +465,11 @@ mn_w:   ld a, (ldone)
         ld hl, modereq
         or (hl)
         jr nz, mn_g
+        ld a, (mdyn)                    ; (fases.asm's screens move: every blank, but when the next fight is missing)
+        ld hl, mfalta
+        dec a
+        or (hl)
+        jr z, mn_g
         ld a, (mode)
         dec a
         cp 2
@@ -470,6 +493,9 @@ mn_g:
         xor a
         ld (wclo), a
         call dress
+        ld a, (mdyn)
+        or a
+        call nz, fa_4
 mn_h:
         ld a, (modereq)
         or a
@@ -571,17 +597,93 @@ mn_4:   call pump
         call sprites
         call scrolls
 mn_5:   call pump
+        call mn_x
         ld a, (qn)
         or a
         jr nz, mn_5
 mn_6:   in a, (VDP_CTRL)
         rrca
-        jr c, mn_6
+        jr nc, mn_7
+        call mn_x
+        jr mn_6
+; the VDP copies a menu's wallpaper: meanwhile, the loading
+mn_x:   ld a, (mdyn)
+        or a
+        ret z
+        ld (curto), a                   ; (by small pieces: the VDP waits for PUMP)
+        call bgload
+        xor a
+        ld (curto), a
+        ret
+mn_7:
         call attributes
         ld a, 1
         ld (ready), a
         jp main
 
+; the code of fases.asm, in its bank: menus, sprites, a screen's beginning, a match's end
+fa_0:   ld hl, 0x8000
+        jr fa_g
+fa_1:   ld hl, 0x8003
+        jr fa_g
+fa_2:   ld hl, 0x8006
+        jr fa_g
+fa_3:   ld hl, 0x8009
+        jr fa_g
+fa_4:   ld hl, 0x800C
+        jr fa_g
+fa_5:   ld hl, 0x800F
+fa_g:   ld a, CODEBANK
+        ld (0x7000), a
+        call fa_h
+        ld a, 1
+        ld (0x7000), a
+        ret
+fa_h:   jp (hl)
+; from there, a routine of here that reads the tables: CALL B1, DW routine. All registers go through
+b1:     ld (b1h), hl
+        ld (b1a), a
+        pop hl
+        ld a, (hl)
+        inc hl
+        ld (b1t), a
+        ld a, (hl)
+        inc hl
+        ld (b1t + 1), a
+        push hl
+        ld a, 1
+        ld (0x7000), a
+        ld hl, b1_r
+        push hl
+        ld hl, (b1t)
+        push hl
+        ld hl, (b1h)
+        ld a, (b1a)
+        ret
+b1_r:   push af
+        ld a, CODEBANK
+        ld (0x7000), a
+        pop af
+        ret
+; the digit A at wx, wy
+digito: ld l, a
+        ld h, 0
+        add hl, hl
+        ld de, T_REL
+        add hl, de
+        ld a, (hl)
+        ld (wpg), a
+        inc hl
+        ld a, (hl)
+        ld (wpat), a
+        ld hl, 16 * 256 + 1
+        ld (wn), hl
+        ld a, 16
+        ld (wmy), a
+        xor a
+        ld (wat), a
+        ld (wsz), a
+        jp place
 vi_w:   dw 256, 0, 0, 0, 255, 1023
 wreg:   out (VDP_CTRL), a
         ld a, b
@@ -1028,9 +1130,14 @@ scrolls:
 sc_c:
         endif
         cp 3
-        ld a, 0x25                      ; the bank on show: the menus' 5,
-        jr nz, sc_b
-        ld a, (snst)                    ; the copy with a Super's shadow,
+        jr z, sc_k
+        ld a, (mdyn)                    ; the bank on show: the menus' 5,
+        or a
+        ld a, 0x25
+        jr z, sc_b
+        ld a, 0x20 + SNB                ; or that of the pages always made again,
+        jr sc_b
+sc_k:   ld a, (snst)                    ; the copy with a Super's shadow,
         rlca
         ld a, 0x20 + SNB
         jr c, sc_b
@@ -1055,6 +1162,11 @@ sc_b:   ld (de), a
         ld a, (mode)
         cp 3
         jr z, sc_f
+        ld a, (mdyn)
+        or a
+        ld a, (mshow)
+        jr nz, sc_e
+        ld a, (mode)
         cp 2
         ld b, 0x7F
         jr z, sc_a
@@ -1720,9 +1832,10 @@ mirbit: xor a
         ret
 
 fighter:
-        ld a, (mode)                    ; in the menu he may still be on his way
+        ld a, (mode)                    ; in the menus he may still be on his way
         dec a
-        jr nz, fg_0
+        cp 2
+        jr nc, fg_0
         ld a, (ix + O_WHO)
         call partof
         jr nz, fg_9
@@ -3175,6 +3288,8 @@ cg_9:   dec a
         ld a, 3
         ld (blank), a
 cg_0:   xor a
+        ld (adiant), a
+        ld (mdyn), a
         ld (modereq), a
         ld (paused), a
         ld (conf1), a
@@ -3218,6 +3333,10 @@ cg_1:   ld hl, 0x8000
         or a
         jr z, cg_3
         ld b, a
+        ld a, (arc)                     ; (the ladder's map has the choice's colours)
+        or a
+        jr z, cg_2
+        ld b, 1
 cg_2:   add hl, de
         djnz cg_2
 cg_3:   ld a, 96
@@ -3237,6 +3356,7 @@ cg_3:   ld a, 96
         ld a, b
         or a
         jp nz, cg_4
+        ld (arc), a
         ld a, 1                         ; title: the computer plays Ken again
         ld (aion), a
         ld hl, 0x0100
@@ -3258,6 +3378,10 @@ parts:  ld a, (demo)
         pop af
         or a
         jr z, ps_0
+        push af
+        ld a, 12                        ; the portraits
+        call need
+        pop af
         cp 2
         call z, hurry
         ld b, 8                         ; the fighters; the Super's background can wait
@@ -3308,7 +3432,11 @@ ps_0:   ld (demo), a
         ld (didle), hl
         ret
 cg_4:   dec a
-        ret nz
+        jr z, cg_5
+        ld a, (arc)                     ; the stage: chosen, or the ladder's
+        or a
+        ret z
+cg_5:
         ld hl, objs                     ; the fighters, at their marks
         ld de, f1
         ld bc, 7 * OSIZE
@@ -3317,7 +3445,8 @@ cg_4:   dec a
         ld (f1 + O_X), hl
         ld hl, 212
         ld (f2 + O_X), hl
-        jp dress
+        call dress
+        jp fa_2
 ; VDP palette from the colour A on
 pal_at: ld b, 16
         call wregi
@@ -3517,8 +3646,9 @@ menu:   ld hl, mtimer
         endif
         ld a, 2
         jp go
-me_1:   dec a
-        jr z, me_f
+me_1:   ld a, (mdyn)
+        or a
+        jp nz, fa_0
         ld a, (newd1)                   ; stage
         ld hl, newd2
         or (hl)
@@ -3558,72 +3688,7 @@ me_9:
 go:     ld (modereq), a
         ld a, SN_ACERTO_FORTE
         jp sfx
-; fighters. The second one is chosen by his player, or by the first after his own
-me_f:   ld a, (conf2)
-        or a
-        jr nz, mf_2
-        ld a, (aion)
-        or a
-        ld hl, (newd2)
-        ld a, (pads + 6)
-        jr z, mf_1
-        ld a, (conf1)
-        or a
-        jr z, mf_2
-        ld hl, (newd1)
-        ld a, (pads + 2)
-mf_1:   ld ix, f2
-        ld de, who2
-        call choose
-        jr mf_3
-mf_2:   ld a, (conf1)
-        or a
-        jr nz, mf_3
-        ld hl, (newd1)
-        ld a, (pads + 2)
-        ld ix, f1
-        ld de, who1
-        call choose
-mf_3:   ld ix, f1
-        call advance
-        ld ix, f2
-        call advance
-        ld hl, (conf1)
-        ld a, h
-        and l
-        ret z
-        ld hl, mdelay                   ; both: a moment, then on
-        dec (hl)
-        ret nz
-        ld a, 3
-        ld (modereq), a
-        ret
-; L = directions, A = blows, DE -> who, DE + 3 -> chosen
-choose: or a
-        jr nz, ch_ok
-        ld a, l
-        and 3
-        ret z
-        ld b, a
-        ld a, (de)
-        bit 0, b
-        jr z, co_1
-        dec a
-co_1:   bit 1, b
-        jr z, co_2
-        inc a
-co_2:   cp NWHO
-        jr c, co_3
-        ld a, 0
-        bit 1, b
-        jr nz, co_3
-        ld a, NWHO - 1
-co_3:   ld (de), a
-        ld a, 1
-        ld (wclo), a
-        call dress
-        ld a, SN_GOLPE
-        jp sfx
+; DE -> who: chosen
 ch_ok:  inc de
         inc de
         inc de
@@ -3656,8 +3721,9 @@ msprites:
         ld hl, wd_ap
         call z, wd_2
         jp sp_2
-ms_1:   dec a
-        jr z, ms_f
+ms_1:   ld a, (mdyn)
+        or a
+        jp nz, fa_1
         ld a, (stage)                   ; stage: the frame blinks
         ld hl, ms_t
         call box
@@ -3671,69 +3737,6 @@ ms_2:   ld a, 3
         jp sp_2
 ms_t:   db AX1, AY1, AW1, AH1, AX2, AY2, AW2, AH2, AX3, AY3, AW3, AH3, AX4, AY4, AW4, AH4
         db AX5, AY5, AW5, AH5, AX6, AY6, AW6, AH6, AX7, AY7, AW7, AH7, AX8, AY8, AW8, AH8
-ms_b:   db BX1, BY1, BW1, BH1, BX2, BY2, BW2, BH2, BX3, BY3, BW3, BH3, BX4, BY4, BW4, BH4
-ms_f:   ld a, (conf1)                   ; fighters: red frame, cyan frame inside
-        ld c, a
-        ld a, (who1)
-        ld hl, G_VERM * 256 + P_VERM
-        ld de, 3 * 256 + 0
-        call cursor
-        ld a, (aion)                    ; the second one waits for the first
-        ld hl, conf1
-        cp (hl)
-        jr z, ms_3
-        jr nc, ms_4
-ms_3:   ld a, (conf2)
-        ld c, a
-        ld a, (who2)
-        ld hl, G_CIANO * 256 + P_CIANO
-        ld de, 3 * 256 + 3
-        call cursor
-ms_4:   ld a, (who1)
-        ld hl, wd_n1
-        call mname
-        ld a, (who2)
-        ld hl, wd_n2
-        call mname
-        ld hl, wd_1p
-        call wd_2
-        ld hl, wd_2p
-        ld a, (aion)
-        or a
-        jr z, ms_5
-        ld hl, wd_cp
-ms_5:   call wd_2
-        call pump
-        jp sp_1
-; the name A in the row of sprites HL
-mname:  push af
-        ld de, wx
-        ld bc, 11
-        ldir
-        pop af
-        call who_at
-        ld de, 4
-        add hl, de
-        ld a, (hl)
-        ld (wpg), a
-        inc hl
-        ld a, (hl)
-        ld (wpat), a
-        inc hl
-        ld a, (hl)
-        ld (wn), a
-        ld hl, wx
-        ld b, (hl)
-        bit 7, b
-        jp z, place
-        add a, a                        ; the second one ends where the row says
-        add a, a
-        add a, a
-        add a, a
-        sub b
-        neg
-        ld (hl), a
-        jp place
 ; the box A of the table HL -> B C D E = x y w h
 box:    add a, a
         add a, a
@@ -3748,38 +3751,6 @@ box:    add a, a
         inc hl
         ld e, (hl)
         ret
-; frame around the portrait A, D dots thick, E inside; C = 0: it blinks; HL = colour
-cursor: push hl
-        ld l, a
-        ld a, c
-        or a
-        jr nz, cu_1
-        ld a, (mtimer)
-        and 8
-        jr z, cu_1
-        pop hl
-        ret
-cu_1:   ld a, l
-        push de
-        ld hl, ms_b
-        call box
-        pop hl                          ; L = how much inside
-        ld a, b
-        add a, l
-        ld b, a
-        ld a, c
-        add a, l
-        ld c, a
-        ld a, d
-        sub l
-        sub l
-        ld d, a
-        ld a, e
-        sub l
-        sub l
-        ld e, a
-        ld a, h
-        pop hl
 ; four bars, A dots thick, around B C D E; HL = page, pattern of the colour
 frame4: ld (rth), a
         ld a, h
@@ -3841,16 +3812,6 @@ bar:    ld hl, (satp)
         ret
 wd_ap:  dw 64, TITY
         db 8, 16, 16, 0, 0, G_APERTE, P_APERTE
-wd_n1:  dw 30, 80
-        db 2, 16, 16, 0, 0, 0, 0
-wd_n2:  dw 228, 80
-        db 2, 16, 16, 0, 0, 0, 0
-wd_1p:  dw 12, 80
-        db 1, 16, 16, 0, 0, G_P1, P_P1
-wd_2p:  dw 230, 80
-        db 1, 16, 16, 0, 0, G_P2, P_P2
-wd_cp:  dw 226, 80
-        db 2, 16, 16, 0, 0, G_CPU, P_CPU
 
 ; ---------------------------------------------------------------- animation
 ; HL -> the animation: steps, flags, first step (word), vx
@@ -4266,7 +4227,10 @@ hu_7:   push af
         ret
 
 ; ---------------------------------------------------------------- the fight
-again:  ld a, 1                         ; the match is over: other fighters?
+again:  ld a, (arc)
+        or a
+        jp nz, fa_3
+        inc a                           ; the match is over: other fighters?
         ld (champt), a
         inc a
         ld (modereq), a
@@ -4495,6 +4459,11 @@ ov_1:   ld a, 255
         ld de, 0xBE00 - 288
         call stpal
         pop ix
+        ld a, (arc)                     ; the ladder's next fight begins to load
+        or a
+        push ix
+        call nz, fa_5
+        pop ix
         ld a, (cam)                     ; he stands in the middle, alone
         add a, 128
         ld (ix + O_X), a
@@ -4665,7 +4634,8 @@ pa_2:   ld a, 1
         ld (0x7000), a
         ret
 logic:  ld a, (snst)                    ; a Super's shadow: the stage stands still
-        or a
+        ld hl, adiant                   ; so does it when the next one is being loaded
+        or (hl)
         jr nz, lg_1
         ld hl, fart
         dec (hl)
