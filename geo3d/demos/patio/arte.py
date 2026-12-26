@@ -1,100 +1,244 @@
 # SPDX-License-Identifier: MIT
 """The railway yard at dusk: an original stage, drawn by this file and nothing else.
-Three layers: far (sky, range of hills, town), front (wagons, water tower, trees; the
-far layer shows through where alpha is 0) and floor (ballast, tracks, platform)."""
-import sys
+Back to front: sky, hills, town, yard (what stands beyond the tracks), track bed, the
+train that goes by, and the platform. Each one is a PNG that montar.py reads."""
+import os
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-W, H, FW, HZ, FEET, K = 512, 212, 384, 142, 200, 4                 # front width, screen, far width, floor's first line, feet, oversampling
-rng = np.random.default_rng(1957)
+W, H, UP, BED, FEET, K = 512, 212, 164, 140, 200, 4                # width, screen, lines above the platform, the track bed's first line, feet, oversampling
+C, VBED = 120, .62                                                # the platform's depth; the yard's and the tracks' speed
+rng = np.random.default_rng(1957); INK = np.array([24, 16, 30.])
 
 
-def noise(w, h, cx, cy):
-    """Smooth noise that wraps sideways, 0..1."""
-    g = rng.random((h // cy + 3, max(1, w // cx))); g = np.concatenate([g, g[:, :2]], 1); y, x = np.mgrid[0:h, 0:w]
+def noise(w, h, cx, cy, seed):
+    r = np.random.default_rng(seed); g = r.random((h // cy + 3, max(1, w // cx))); g = np.concatenate([g, g[:, :2]], 1); y, x = np.mgrid[0:h, 0:w]
     return ndimage.map_coordinates(g, [y / cy, (x / cx) % (g.shape[1] - 2)], order=1)
 
 
-def ramp(t, stops):
-    p, c = zip(*stops); return np.stack([np.interp(t, p, [k[i] for k in c]) for i in range(3)], -1)
+def fbm(w, h, cx, cy, seed): return sum(noise(w, h, max(1, cx >> i), max(1, cy >> i), seed + i) * .5 ** i for i in range(4)) / 1.875
 
 
-def far():
-    y, x = np.mgrid[0:H, 0:FW]; sky = ramp(y / 118, [(0, (38, 30, 84)), (.35, (112, 52, 116)), (.65, (216, 92, 92)), (.88, (250, 160, 84)), (1, (255, 214, 130))])
-    c = .6 * noise(FW, H, 48, 9) + .4 * noise(FW, H, 16, 4); m = np.clip((c - .52) * 5, 0, 1) * np.clip((96 - y) / 60, 0, 1); sky += m[..., None] * (np.array([255, 150, 110]) - sky) * .55
-    d = np.hypot(x - 262, (y - 92) * 1.0); sky += np.clip(1 - d / 80, 0, 1)[..., None] ** 2 * np.array([70, 60, 20]); sky[d < 15] = 255, 240, 176
-    xs = np.arange(FW) * 2 * np.pi / FW
-    for base, col, amp, ph in ((96, (150, 78, 112), 15, .4), (110, (104, 56, 100), 11, 2.1), (124, (62, 40, 78), 7, 4.0)):
-        r = base - amp * (np.sin(2 * xs + ph) + .55 * np.sin(5 * xs + 2 * ph) + .25 * np.sin(11 * xs + ph)); k = y >= r; t = np.clip((y - r) / 40, 0, 1)[..., None]
-        sh = (noise(FW, H, 12, 6) - .5)[..., None] * 16; sky = np.where(k[..., None], np.array(col) * (1 - .25 * t) + sh, sky)
-    im = Image.fromarray(np.clip(sky, 0, 255).astype("u1")); dr = ImageDraw.Draw(im)
-    for i in range(46):                                            # the town below the hills, with its first lights
-        a = int(rng.integers(0, FW)); w, h = int(rng.integers(8, 20)), int(rng.integers(6, 17)); dr.rectangle([a, 140 - h, a + w, 160], fill=(40, 28, 58)); dr.polygon([(a - 1, 140 - h), (a + w // 2, 136 - h), (a + w + 1, 140 - h)], fill=(58, 34, 60))
-        for u in range(a + 2, a + w - 2, 5):
-            if rng.random() < .5: dr.rectangle([u, 143 - h, u + 1, 145 - h], fill=(255, 206, 110))
-    dr.rectangle([176, 104, 184, 142], fill=(44, 28, 60)); dr.polygon([(174, 104), (180, 90), (186, 104)], fill=(70, 38, 66)); dr.line([(180, 85), (180, 91)], fill=(44, 28, 60)); dr.line([(178, 87), (182, 87)], fill=(44, 28, 60))
-    return np.array(im)
+def ramp(t, stops): p, c = zip(*stops); return np.stack([np.interp(t, p, [k[i] for k in c]) for i in range(3)], -1)
 
 
-def wagon(dr, x, y, w, h, col, kind):
-    k = K; R = lambda a, b, c, d, f: dr.rectangle([a * k, b * k, c * k, d * k], fill=f); lo = tuple(int(v * .55) for v in col); hi = tuple(min(255, int(v * 1.3) + 14) for v in col); ink = (26, 18, 30, 255)
-    R(x, y, x + w, y + h, ink); R(x + 1, y + 1, x + w - 1, y + h - 1, col + (255,)); R(x + 1, y + 1, x + w - 1, y + 3, hi + (255,)); R(x + 1, y + h - 7, x + w - 1, y + h - 1, lo + (255,))
-    if kind == "box":
-        for u in range(x + 6, x + w - 3, 7): R(u, y + 4, u + 1, y + h - 8, lo + (255,)); R(u + 1.25, y + 4, u + 1.75, y + h - 8, hi + (255,))
-        a, b = x + w // 2 - 17, x + w // 2 + 17; R(a, y + 5, b, y + h - 4, ink); R(a + 1, y + 6, b - 1, y + h - 5, tuple(int(v * .82) for v in col) + (255,)); dr.line([(a * k, (y + 6) * k), (b * k, (y + h - 5) * k)], fill=lo + (255,), width=k * 2); dr.line([(b * k, (y + 6) * k), (a * k, (y + h - 5) * k)], fill=lo + (255,), width=k * 2)
-    else:                                                          # an open wagon with its load of ore
-        for u in range(x + 9, x + w - 3, 13): R(u, y + 2, u + 2, y + h - 4, lo + (255,)); R(u + 2.25, y + 2, u + 2.75, y + h - 4, hi + (255,))
-        p = [(x * k + 3 * k, y * k)] + [((x + 3 + i * (w - 6) / 8) * k, (y - 5 - 5 * np.sin(i * np.pi / 8) - rng.random() * 3) * k) for i in range(9)] + [((x + w - 3) * k, y * k)]; dr.polygon(p, fill=(86, 46, 48, 255)); dr.line(p[1:-1], fill=(190, 104, 74, 255), width=k)
-    R(x - 5, y + h, x + w + 5, y + h + 3, ink)
-    for c in (x + 15, x + 31, x + w - 31, x + w - 15): dr.ellipse([(c - 7) * k, (y + h + 1) * k, (c + 7) * k, (y + h + 15) * k], fill=ink); dr.ellipse([(c - 5) * k, (y + h + 3) * k, (c + 5) * k, (y + h + 13) * k], fill=(96, 70, 78, 255)); dr.ellipse([(c - 2) * k, (y + h + 6) * k, (c + 2) * k, (y + h + 10) * k], fill=(206, 150, 110, 255))
+def rgba(c, m): return np.concatenate([np.clip(c, 0, 255), 255. * m[..., None]], -1).astype("u1")
 
 
-def front():
-    k = K; im = Image.new("RGBA", (W * k, H * k), (0, 0, 0, 0)); dr = ImageDraw.Draw(im); P = lambda *q: [(a * k, b * k) for a, b in q]; ink = (26, 18, 30, 255)
-    for x, h in ((212, 88), (232, 74)):                            # two palms
-        dr.line(P((x, HZ), (x + 2, HZ - h // 2), (x + 6, HZ - h)), fill=(50, 32, 48, 255), width=3 * k)
-        for a in np.linspace(0, 2 * np.pi, 10)[:-1]:
-            q = [(x + 6 + t * 24 * np.cos(a), HZ - h + t * 12 * np.sin(a) * .7 + 15 * t * t - 4 * t) for t in np.linspace(0, 1, 7)]; dr.line(P(*q), fill=(36, 44, 58, 255), width=3 * k); dr.line(P(*[(u, v - 1) for u, v in q]), fill=(104, 92, 72, 255), width=k)
-    wagon(dr, 6, 84, 118, 46, (150, 58, 46), "box"); wagon(dr, 262, 94, 112, 36, (74, 92, 110), "ore")
-    for x in (142, 178):                                           # the water tower
-        dr.line(P((x, 62), (x + (-5 if x < 160 else 5), HZ + 2)), fill=ink, width=4 * k); dr.line(P((x, 62), (x + (-5 if x < 160 else 5), HZ + 2)), fill=(118, 78, 70, 255), width=2 * k)
-    dr.line(P((141, 84), (182, 118)), fill=ink, width=2 * k); dr.line(P((179, 84), (138, 118)), fill=ink, width=2 * k); dr.rectangle([134 * k, 26 * k, 186 * k, 64 * k], fill=ink)
-    for u in range(51): s = np.sin(np.pi * (u + 4) / 58) ** .8 * (1.15 - u / 90); dr.rectangle([(135 + u) * k, 27 * k, (136 + u) * k, 63 * k], fill=(int(168 * s), int(112 * s), int(88 * s), 255))
-    for v in (34, 45, 56): dr.line(P((134, v), (186, v)), fill=(70, 42, 48, 255), width=k)
-    dr.polygon(P((130, 27), (160, 12), (190, 27)), fill=ink); dr.polygon(P((133, 26), (160, 13), (172, 26)), fill=(186, 92, 66, 255)); dr.polygon(P((172, 26), (160, 13), (187, 26)), fill=(112, 52, 54, 255))
-    dr.rectangle([396 * k, 74 * k, 512 * k, (HZ + 1) * k], fill=ink); dr.rectangle([398 * k, 76 * k, 512 * k, HZ * k], fill=(196, 142, 96, 255))              # the station
-    dr.rectangle([398 * k, 122 * k, 512 * k, HZ * k], fill=(112, 62, 62, 255)); dr.polygon(P((386, 78), (404, 54), (512, 54), (512, 78)), fill=ink); dr.polygon(P((389, 76), (405, 56), (512, 56), (512, 76)), fill=(166, 74, 54, 255))
-    for v in range(59, 76, 4): dr.line(P((404 - (v - 56) * .8, v), (512, v)), fill=(112, 46, 46, 255), width=k)
-    for x in (412, 446, 480):
-        dr.rectangle([x * k, 88 * k, (x + 20) * k, (HZ if x == 446 else 118) * k], fill=ink); dr.rectangle([(x + 2) * k, 90 * k, (x + 18) * k, (HZ if x == 446 else 116) * k], fill=(255, 204, 112, 255) if x != 446 else (78, 48, 52, 255)); dr.line(P((x + 10, 90), (x + 10, 116)), fill=(110, 62, 50, 255), width=k); dr.line(P((x + 2, 103), (x + 18, 103)), fill=(110, 62, 50, 255), width=k)
-    dr.line(P((390, 78), (390, HZ)), fill=ink, width=3 * k); dr.line(P((244, 40), (244, HZ + 2)), fill=ink, width=3 * k); dr.line(P((244, 42), (258, 42)), fill=ink, width=2 * k); dr.polygon(P((252, 42), (264, 42), (261, 49), (255, 49)), fill=(255, 226, 150, 255))
-    im = im.resize((W, H), Image.BOX); a = np.array(im); a[..., 3] = np.where(a[..., 3] > 127, 255, 0); a[H - 1:] = 0
-    g = (noise(W, H, 5, 3) - .5)[..., None] * 18; a[..., :3] = np.clip(a[..., :3] + g * (a[..., 3:] > 0), 0, 255); a[HZ:, :, 3] = 0
-    return a
+def sky(h=130):
+    y, x = np.mgrid[0:h, 0:W]; s = ramp(y / 112, [(0, (30, 26, 74)), (.3, (92, 46, 112)), (.6, (196, 78, 98)), (.82, (244, 142, 86)), (1, (255, 206, 130))]); d = np.hypot((x - 300) * .8, y - 98); s += np.clip(1 - d / 150, 0, 1)[..., None] ** 2 * np.array([60, 60, 24])
+    n = fbm(W, h, 96, 16, 11); m = np.clip((n - .5) * 6, 0, 1) * np.clip((74 - y) / 26, 0, 1); up = np.clip((n - np.roll(n, -3, 0)) * 14 + .5, 0, 1)[..., None]                                       # lit from below, by the sun
+    cl = np.array([86, 48, 104]) * (1 - up) + np.array([255, 164, 118]) * up; s = s * (1 - .8 * m[..., None]) + cl * .8 * m[..., None]; r = np.hypot((x - 300) * .87, y - 96); s = np.where((r < 13)[..., None], np.array([255, 244, 196]), s); return np.clip(s, 0, 255).astype("u1")
 
 
-def floor():
-    """Lines HZ..H, drawn as they are with the camera in the middle."""
-    n = H - HZ; o = np.zeros((n, W, 3)); g1, g2 = noise(W, n, 3, 2), noise(W, n, 24, 5)
-    for i in range(n):
-        s = (i + C) / (FEET - HZ + C); X = (np.arange(W) - W / 2) / s                                                                                        # world x: the same z has the same speed
-        t = i / n; c = np.array([92, 60, 74]) * (1 - t) + np.array([196, 142, 110]) * t; r = (g1[i] - .5)[:, None] * (34 + 26 * t) + (g2[i] - .5)[:, None] * 26; o[i] = c + r
-        if 3 <= i < 22: o[i, (X % 18) < 8] = np.array([74, 44, 50]) + (g1[i, (X % 18) < 8, None] - .5) * 20                                                 # sleepers
-        if i in (6, 7, 17, 18): o[i] = (244, 186, 130) if i in (6, 17) else (52, 34, 46)                                                                    # rails, lit by the dusk
-        if i >= 30:                                                                                                                                         # platform slabs
-            e = (np.abs((X + 22) % 44 - 22) < .55 / s) | (i in (30, 31, 43, 59)); o[i] = np.where(e[:, None], np.array([98, 66, 78]), np.array([188, 142, 124]) * (.8 + .3 * t) + (g1[i] - .5)[:, None] * 20 + (g2[i] - .5)[:, None] * 16)
-    o[29] = 255, 206, 96; o[28] = 226, 160, 70; o[27] = 40, 26, 38
+def hills(h=64):
+    """Two ranges, 512 wide and round, on the sky near the horizon (no clouds there: it joins the sky
+    above it, which goes slower, without a seam). Line 0 of the picture is line 76 of the screen."""
+    y, x = np.mgrid[0:h, 0:W]; t = np.arange(W) * 2 * np.pi / W; o = np.concatenate([sky(), np.zeros((40, W, 3), "u1") + 90])[76:76 + h].astype(float)
+    for base, amp, far, seed, ph in ((24, 20, 1., 21, .7), (40, 13, .45, 41, 2.9)):
+        r = base - amp * (.62 * np.sin(2 * t + ph) + .3 * np.sin(5 * t + 2.3 * ph) + .16 * np.sin(13 * t + ph)) - 5 * (fbm(W, 1, 20, 1, seed)[0] - .5); k = y >= r; relief = fbm(W, h, 40, 22, seed + 5); lit = np.clip((np.roll(relief, 3, 1) - relief) * 9 + .42, 0, 1); dep = np.clip((y - r) / 46, 0, 1)
+        lo, hi = np.array([74, 42, 88]) * (.62 + .5 * far), np.array([196, 104, 116]) * (.62 + .42 * far); c = lo + (hi - lo) * lit[..., None]; c = c + (np.array([128, 74, 112]) - c) * dep[..., None] * .55; c = np.where(((y - r) < 1.4)[..., None], c * .5 + np.array([255, 176, 130]) * .5, c); o = np.where(k[..., None], c, o)
     return np.clip(o, 0, 255).astype("u1")
 
 
-C, VFAR, VFRONT = 87, .3, 87 / (FEET - HZ + 87)                      # the floor starts at the speed of what stands on it
+def town(h=46):
+    """Houses in three quarters, a church, trees; line 0 is line 96 of the screen."""
+    im = Image.new("RGBA", (W * K, h * K)); d = ImageDraw.Draw(im); P = lambda *q: [(a * K, b * K) for a, b in q]; r = np.random.default_rng(7)
+    def tree(x, y, s):
+        for i in range(9): a = r.random() * 6.28; q = r.random() * s; u, v, w = x + q * np.cos(a), y - s + q * .7 * np.sin(a), s * .55; c = (34, 34, 52, 255) if i < 5 else (62, 52, 62, 255); d.ellipse([(u - w) * K, (v - w * .8) * K, (u + w) * K, (v + w * .8) * K], fill=c)
+    def house(x, y, w, q, hh):                                     # front w wide, side q, walls hh high; the sun is on the side
+        d.polygon(P((x, y - hh), (x + w / 2, y - hh - w * .32), (x + w, y - hh), (x + w, y), (x, y)), fill=(70, 46, 74, 255)); d.polygon(P((x + w, y - hh), (x + w + q, y - hh - 1), (x + w + q, y), (x + w, y)), fill=(134, 78, 86, 255)); d.polygon(P((x + w / 2, y - hh - w * .32), (x + w / 2 + q, y - hh - w * .32 - 1), (x + w + q + 1, y - hh), (x + w + 1, y - hh + 1)), fill=(176, 84, 72, 255)); d.line(P((x - 1, y - hh + 1), (x + w / 2, y - hh - w * .32), (x + w / 2 + q, y - hh - w * .32 - 1)), fill=(216, 122, 88, 255), width=3)
+        for u in np.arange(x + 2, x + w - 2, 4.5):
+            if r.random() < .6: d.rectangle([u * K, (y - hh + 3) * K, (u + 1.7) * K, (y - hh + 5.5) * K], fill=(255, 208, 116, 255))
+        if q > 7: d.rectangle([(x + w + q / 2) * K, (y - hh + 3) * K, (x + w + q / 2 + 1.7) * K, (y - hh + 5.5) * K], fill=(58, 36, 60, 255))
+    for x in range(0, W, 13): tree(x + r.random() * 9, 34 + r.random() * 5, 5 + r.random() * 4)
+    x = 4
+    while x < W - 28:
+        w, q = 9 + r.random() * 7, 6 + r.random() * 6
+        if not 196 < x < 236 and not 176 < x + w + q < 236: house(x, 40 + r.random() * 3, w, q, 9 + r.random() * 5)
+        x += w + q + r.random() * 7
+    d.polygon(P((198, 24), (206, 17), (214, 24), (214, 44), (198, 44)), fill=(84, 54, 84, 255)); d.polygon(P((214, 24), (230, 23), (230, 44), (214, 44)), fill=(150, 88, 92, 255)); d.polygon(P((206, 17), (222, 16), (231, 24), (214, 25)), fill=(178, 86, 74, 255)); d.rectangle([188 * K, 14 * K, 194 * K, 44 * K], fill=(80, 52, 82, 255)); d.rectangle([194 * K, 14 * K, 199 * K, 44 * K], fill=(164, 98, 98, 255)); d.polygon(P((187, 14), (194, 3), (200, 14)), fill=(120, 62, 74, 255)); d.polygon(P((194, 3), (200, 14), (194, 14)), fill=(206, 110, 84, 255)); d.line(P((194, 0), (194, 4)), fill=(60, 40, 66, 255), width=3); d.line(P((192.6, 1.4), (195.4, 1.4)), fill=(60, 40, 66, 255), width=3); d.rectangle([190 * K, 18 * K, 192 * K, 22 * K], fill=(255, 214, 120, 255))
+    for x in range(0, W, 9): tree(x + r.random() * 7, 47, 5)
+    a = np.array(im.resize((W, h), Image.BOX)); m = a[..., 3] > 120; m[27:] = 1; c = a[..., :3].astype(float); c[~(a[..., 3] > 120)] = 36, 32, 52; return rgba(c + (noise(W, h, 2, 2, 5)[..., None] - .5) * 12, m)
 
 
-def speeds():
-    """How fast each floor line goes for one dot of camera: the feet's line is 1."""
-    i = np.arange(H - HZ); return (i + C) / (FEET - HZ + C)
+# ---------------------------------------------------------------- things with volume: a small renderer
+class Cena:
+    """Boxes and cylinders seen from the side and a little from above: x to the right, y up,
+    z away from us. A point goes to (x + z * ax, base - y - z * ay); the light comes from the sun, behind and to the right."""
+    def __init__(s, w, h, base, ax=.32, ay=.42): s.k = K; s.w, s.h, s.base, s.ax, s.ay = w, h, base, ax, ay; s.c = np.zeros((h * K, w * K, 3)); s.a = np.zeros((h * K, w * K), bool)
+    def poly(s, q, col, grad=None):
+        """q: 3D points; grad: a function of (u, v) in 0..1 over the box around it -> light."""
+        p = [((x + z * s.ax) * K, (s.base - y - z * s.ay) * K) for x, y, z in q]; im = Image.new("L", (s.w * K, s.h * K)); ImageDraw.Draw(im).polygon(p, fill=255); m = np.array(im) > 0
+        if not m.any(): return
+        c = np.array(col, float)
+        if grad: yy, xx = np.nonzero(m); u = (xx - xx.min()) / max(1, np.ptp(xx)); v = (yy - yy.min()) / max(1, np.ptp(yy)); s.c[yy, xx] = c * grad(u, v)[:, None]
+        else: s.c[m] = c
+        s.a |= m
+    def box(s, x, y, z, w, h, d, col, top=1.45, side=.7, grad=None):
+        X, Y, Z = x + w, y + h, z + d; s.poly([(X, y, z), (X, y, Z), (X, Y, Z), (X, Y, z)], np.array(col) * side); s.poly([(x, Y, z), (X, Y, z), (X, Y, Z), (x, Y, Z)], np.minimum(255, np.array(col) * top + 16), lambda u, v: 1.08 - .3 * (1 - v)); s.poly([(x, y, z), (X, y, z), (X, Y, z), (x, Y, z)], col, grad or (lambda u, v: 1.06 - .34 * v))
+    def tubo(s, x, y, z, w, r, col):                               # a cylinder that lies along x
+        ny, nx = s.h * K, s.w * K; yy, xx = np.mgrid[0:ny, 0:nx]; cy = (s.base - y - z * s.ay) * K; t = (cy - yy) / (r * K); m = (np.abs(t) < 1) & (xx >= (x + z * s.ax) * K) & (xx < (x + w + z * s.ax) * K); l = np.clip(.42 + .55 * t + .5 * np.exp(-((t - .62) / .16) ** 2), .2, 1.7); s.c[m] = np.array(col, float) * l[m][:, None]; s.a |= m
+    def disco(s, x, y, z, r, col, edge=None):
+        yy, xx = np.mgrid[0:s.h * K, 0:s.w * K]; cx, cy = (x + z * s.ax) * K, (s.base - y - z * s.ay) * K; q = np.hypot(xx - cx, yy - cy) / K; m = q < r; l = 1.1 - .5 * (yy - cy) / (r * K); s.c[m] = (np.array(col, float) * l[..., None])[m]; s.a |= m
+        if edge: e = m & (q > r - 1); s.c[e] = edge
+    def linha(s, p, col, w=1.):
+        im = Image.new("L", (s.w * K, s.h * K)); ImageDraw.Draw(im).line([((x + z * s.ax) * K, (s.base - y - z * s.ay) * K) for x, y, z in p], fill=255, width=max(1, int(w * K))); m = np.array(im) > 0; s.c[m] = col; s.a |= m
+    def fim(s, seed=3, dirt=16, ink=True):
+        a = s.a.reshape(s.h, K, s.w, K).mean((1, 3)); c = (s.c * s.a[..., None]).reshape(s.h, K, s.w, K, 3).sum((1, 3)) / np.maximum(1, s.a.reshape(s.h, K, s.w, K).sum((1, 3)))[..., None]; m = a > .5; c = c + (fbm(s.w, s.h, 14, 6, seed)[..., None] - .5) * dirt * 2 + (noise(s.w, s.h, 1, 1, seed + 9)[..., None] - .5) * dirt * .5
+        if ink: e = m & ~ndimage.binary_erosion(m, border_value=1); c[e] = c[e] * .35 + INK * .5
+        return rgba(c, m)
+
+
+RUST, IRON, SUN = np.array([112, 58, 40.]), np.array([50, 42, 52.]), np.array([255, 196, 138.])
+
+
+def grime(a, seed, top, floor):
+    """Years of work on a painted wagon: dust from below, rust that runs from the seams, faded paint,
+    and the low sun on the edges that look up."""
+    c = a[..., :3].astype(float); m = a[..., 3] > 0; h, w = m.shape; y = np.arange(h)[:, None]; n = fbm(w, h, 24, 10, seed); fine = noise(w, h, 1, 1, seed + 1); runs = noise(w, h, 2, 26, seed + 2) * noise(w, h, 9, 14, seed + 3)
+    g = c.mean(-1, keepdims=True); c = c * .74 + g * .26; dust = np.clip((y - (floor - 30)) / 34, 0, 1) * (.35 + .5 * n); c = c + (np.array([116, 84, 74]) - c) * dust[..., None] * .62; k = np.clip((runs - .34) * 3.2, 0, .62) * (y > top + 3) * (y < floor); c = c + (RUST * (.7 + .5 * n[..., None]) - c) * k[..., None]; c *= (.86 + .2 * n + .1 * fine)[..., None]
+    up = m & ~np.roll(m, 1, 0); up[0] = 0; c[up] = c[up] * .45 + SUN * .55; low = m & ~np.roll(m, -1, 0); c[low] *= .45; return rgba(c, m)
+
+
+def bogie(s, x, n=3, gap=15, r=5.6):
+    """n axles: wheels in the dark behind a cast frame, axle boxes, springs, brake gear."""
+    w = gap * (n - 1); s.box(x - 7, 3, 7, w + 14, 9, 12, (26, 20, 28), 1, 1)
+    for u in range(n): s.disco(x + u * gap, r, 3, r, (58, 48, 56), (128, 100, 92)); s.disco(x + u * gap, r, 3, r * .5, (36, 28, 36))
+    s.box(x - 7, 8, 1, w + 14, 2.6, 1.6, (66, 56, 64), 1.5)
+    for u in range(n):
+        X = x + u * gap; s.box(X - 2.6, 3.4, .6, 5.2, 5.4, 1, (76, 64, 70), 1.4); s.disco(X, 5.8, .4, 1.5, (150, 116, 100))
+        if u < n - 1: s.poly([(X + 4, 8, .8), (X + gap - 4, 8, .8), (X + gap - 6, 5, .8), (X + 6, 5, .8)], (58, 48, 56)); [s.linha([(X + gap / 2 - 2 + d, 5, .6), (X + gap / 2 - 2 + d, 8.4, .6)], (140, 108, 94), .5) for d in (0, 1.5, 3)]
+    for X in (x - 9, x + w + 8): s.linha([(X, 2.4, .5), (X, 9, .5)], (70, 56, 60), .7)
+
+
+def frame(s, L, y=11):
+    s.box(3, y, 1, L, 3.2, 20, (58, 48, 56), 1.3); s.linha([(3, y + .4, .8), (3 + L, y + .4, .8)], (30, 24, 32), .6)
+    for x in (-3, L + 3): s.box(x, y + .4, 8, 6, 2.4, 4, (46, 38, 46), 1.4)
+    for x in (4, L): s.linha([(x + 1, y, 1), (x + 1, y - 5, 1)], (120, 92, 84), .5)
+
+
+def loco():
+    """A road switcher of six axles: long low hood, narrow cab, a walkway with thin rails."""
+    s = Cena(250, 72, 69, .3, .32); L = 232; blue, sand = (44, 62, 78), (186, 150, 104); frame(s, L); bogie(s, 34); bogie(s, 176)
+    s.tubo(84, 6.6, 3, 62, 4.8, (72, 62, 70)); s.box(82, 10, 2, 66, 1.4, 14, (64, 54, 62))
+    for x in (84, 104, 126, 145): s.linha([(x, 2.4, 1.6), (x, 11, 1.6)], (112, 88, 84), .6)
+    s.box(3, 14, 0, L, 1.6, 22, (92, 78, 78), 1.35)
+    s.box(12, 15.6, 5, 146, 25, 12, blue, 1.35); s.box(12, 15.6, 4.8, 146, 6.4, .3, sand, 1, 1)
+    for x in range(20, 158, 11):
+        s.linha([(x, 16, 4.6), (x, 40, 4.6)], (26, 36, 48), .45); s.linha([(x + .7, 16, 4.6), (x + .7, 40, 4.6)], (76, 92, 104), .3)
+        s.linha([(x + 8.6, 27, 4.4), (x + 8.6, 29.6, 4.4)], (168, 138, 112), .5)
+    for x0, x1, y0, y1 in ((22, 52, 30, 38.6), (111, 151, 29, 38.6), (67, 84, 33, 38.6)):
+        s.box(x0, y0, 4.4, x1 - x0, y1 - y0, .3, (22, 24, 34), 1, 1)
+        for y in np.arange(y0 + .8, y1, 1.25): s.linha([(x0 + .6, y, 4.2), (x1 - .6, y, 4.2)], (90, 100, 108), .32)
+        for x in range(x0 + 10, x1 - 3, 10): s.linha([(x, y0, 4.1), (x, y1, 4.1)], (44, 56, 68), .8)
+    for x in (24, 40, 118, 134): s.box(x, 40.6, 6.4, 12, 1.4, 9, (44, 50, 60), 1.5); [s.linha([(x + d, 42, 7), (x + d, 42, 15)], (24, 28, 36), .35) for d in range(2, 12, 2)]
+    s.box(70, 40.6, 8, 11, 3, 5, (50, 46, 54)); s.box(90, 40.6, 8, 8, 2, 6, (64, 66, 72)); s.tubo(57, 42.6, 9, 9, 1.4, (150, 124, 104))
+    s.box(160, 15.6, 1.4, 27, 32, 18, blue, 1.3); s.box(158.6, 47.4, .4, 30.4, 1.4, 20.5, (52, 60, 72), 1.45); s.box(160, 15.6, 1.2, 27, 6.4, .3, sand, 1, 1)
+    for x, w in ((163.4, 8.6), (174.6, 8.6)):
+        s.box(x - .7, 34, 1, w + 1.4, 10.6, .3, (24, 28, 38), 1, 1); s.poly([(x, 34.8, .8), (x + w, 34.8, .8), (x + w, 43.8, .8), (x, 43.8, .8)], (232, 170, 100), lambda u, v: .34 + .62 * (1 - v) ** 2); s.linha([(x + w / 2, 34.8, .7), (x + w / 2, 43.8, .7)], (40, 40, 50), .5)
+    s.linha([(162, 45.4, .2), (185, 45.4, .2)], (28, 34, 44), .9); s.poly([(187, 36, 4), (187, 36, 17), (187, 44, 17), (187, 44, 4)], (170, 112, 78)); s.linha([(187, 40, 10.4), (187, 36, 10.4)], (40, 40, 50), .5)
+    s.box(187, 15.6, 5, 34, 17, 12, blue, 1.35); s.box(187, 15.6, 4.8, 34, 6.4, .3, sand, 1, 1); s.poly([(221, 32.6, 5), (221, 32.6, 17), (225, 28, 17), (225, 28, 5)], (96, 110, 118)); s.poly([(225, 15.6, 5), (225, 15.6, 17), (225, 28, 17), (225, 28, 5)], (60, 74, 86)); s.poly([(221, 15.6, 5), (225, 15.6, 5), (225, 28, 5), (221, 32.6, 5)], blue)
+    for x in (198, 210): s.linha([(x, 16, 4.6), (x, 32, 4.6)], (26, 36, 48), .45)
+    s.box(190, 32.6, 9, 7, 1.6, 5, (60, 66, 74)); s.disco(225, 25, 8, 1.5, (255, 232, 170)); s.disco(225, 25, 12.5, 1.5, (255, 232, 170))
+    for a, b in ((6, 158), (190, 232)):                             # the rails of the walkway
+        for x in range(a, b, 13): s.linha([(x, 15.6, 0), (x, 24, 0)], (164, 132, 106), .42)
+        s.linha([(a, 24, 0), (b - (b - a - 1) % 13, 24, 0)], (206, 168, 128), .45)
+    for x in (5, 228):
+        for y in (2.6, 5.6, 8.6): s.box(x, y, 0, 6.4, .8, 4, (124, 98, 88), 1.5)
+    s.poly([(235, 2.4, 3), (238, 2.4, 11), (236, 11, 11), (234, 11, 3)], (80, 66, 70)); a = grime(s.fim(12, 5, False), 12, 20, 60); d = GL("1957")[::2]; m = d > 0; y, x = 45, 166; a[y:y + 5, x:x + d.shape[1]][m] = 206, 178, 136, 255; return a
+
+
+def vagao(col, kind, seed):
+    s = Cena(190, 72, 69, .3, .32); L = 168; frame(s, L); bogie(s, 22, 2, 17); bogie(s, 134, 2, 17); lo = tuple(v * .5 for v in col); hi = tuple(min(255, v * 1.3 + 10) for v in col); s.tubo(66, 7, 6, 22, 2.8, (72, 60, 66)); s.box(96, 5, 6, 9, 5, 5, (62, 52, 60)); s.linha([(58, 9, 3), (126, 9, 3)], (90, 72, 74), .6)
+    if kind == "fechado":                                          # a box car: ribs, one sliding door, its ladder, a walkway on the roof
+        s.box(4, 14.2, 1, L - 2, 34, 18, col, 1.25); s.poly([(3, 48.2, 0), (L + 3, 48.2, 0), (L + 3, 51.4, 10), (3, 51.4, 10)], tuple(v * .86 for v in col), lambda u, v: 1.3 - .3 * v); s.linha([(3, 48, 0), (L + 3, 48, 0)], lo, .8)
+        for x in np.arange(9.5, L, 7.6):
+            if not 64 < x < 108: s.box(x, 15, .5, 1.5, 32.4, .5, hi, 1, .5); s.linha([(x + 2, 15, .4), (x + 2, 47, .4)], lo, .6)
+        s.box(68, 15, .2, 35, 32, .6, lo, 1, 1); s.box(69, 15.8, -.2, 33, 30.6, .4, tuple(v * .92 for v in col), 1, 1)
+        for x in np.arange(74, 101, 5.4): s.linha([(x, 16, -.4), (x, 46, -.4)], lo, .45); s.linha([(x + .7, 16, -.4), (x + .7, 46, -.4)], hi, .3)
+        for y in (15.2, 47): s.linha([(64, y, -.4), (142, y, -.4)], (120, 92, 82), .7)
+        s.linha([(97, 26, -.7), (97, 33, -.7)], (196, 158, 118), .6); s.box(4, 51.6, 8.6, L - 2, .5, 3, (118, 92, 84), 1.4)
+        for x in range(12, L, 16): s.linha([(x, 48.4, 0), (x, 51.4, 10)], lo, .4)
+        for x in (6, L - 6):
+            for y in range(16, 48, 4): s.linha([(x, y, -.2), (x + 5, y, -.2)], (156, 122, 100), .4)
+    elif kind == "tanque":                                         # a tank car: rounded ends, straps, dome, a rail round the walkway
+        for i in range(8): q = i / 8; s.tubo(8 - 5 * q, 31, 9, 160 + 10 * q, 15.6 * np.sqrt(1 - q ** 2.4), col)
+        for x in (24, 62, 106, 146): s.tubo(x, 31, 9, 1.3, 15.9, lo)
+        for x in (43, 84, 126): s.tubo(x, 31, 9, .5, 15.7, tuple(v * .72 for v in col))
+        s.box(78, 45.4, 6, 14, 4.4, 7, tuple(v * .9 for v in col), 1.4); s.box(66, 45.4, 3, 38, .7, 13, (96, 78, 76), 1.4)
+        for x in range(66, 106, 8): s.linha([(x, 46, 3), (x, 51.6, 3)], (150, 120, 100), .4)
+        s.linha([(66, 51.6, 3), (104, 51.6, 3)], (190, 154, 120), .45)
+        for x in (82, 88): s.linha([(x, 12, 0), (x, 46, 2)], (168, 134, 108), .5)
+        for y in range(14, 46, 3): s.linha([(82, y, 0), (88, y, 0)], (150, 118, 98), .4)
+        for x in (20, 142): s.poly([(x, 14, 3), (x + 12, 14, 3), (x + 10, 20, 3), (x + 2, 20, 3)], (60, 50, 58))
+    else:                                                          # a hopper, with its slopes and ribs, heaped with ore
+        s.poly([(4, 24, 3), (24, 14.2, 3), (24, 40, 3), (4, 40, 3)], (40, 34, 42)); s.poly([(L + 2, 24, 3), (L - 18, 14.2, 3), (L - 18, 40, 3), (L + 2, 40, 3)], (40, 34, 42)); r = np.random.default_rng(seed); s.poly([(5, 34, 17)] + [(5 + (L - 6) * t, 37.5 + 5 * abs(np.sin(t * np.pi * 3)) ** .8, 9) for t in np.linspace(0, 1, 40)] + [(L, 34, 17), (L, 30, 2), (5, 30, 2)], (62, 38, 38))
+        for i in range(620): x, z = 7 + r.random() * (L - 9), 1.5 + r.random() * 16; b = 39 + 5.4 * abs(np.sin((x - 7) / (L - 9) * np.pi * 3)) ** .8 * np.sin(z / 18 * np.pi) + r.random(); g = .45 + .75 * r.random() ** 1.5; s.disco(x, b, z, .7 + r.random() * 1.1, tuple(v * g for v in (122, 74, 62)))
+        s.poly([(4, 26, 1), (26, 14.2, 1), (L - 20, 14.2, 1), (L + 2, 26, 1), (L + 2, 40, 1), (4, 40, 1)], col, lambda u, v: 1.1 - .42 * v); s.box(3, 39, .4, L, 1.8, .8, hi, 1.3, .6)
+        for x in np.arange(12, L, 11.3): s.box(x, 15.6 if 26 < x < L - 22 else 22, .4, 1.8, 24, .6, hi, 1, .5); s.linha([(x + 2.4, 17 if 26 < x < L - 22 else 23, .3), (x + 2.4, 39, .3)], lo, .6)
+        for x in (48, 86, 124): s.poly([(x - 9, 14.2, 2), (x + 9, 14.2, 2), (x + 4, 6, 2), (x - 4, 6, 2)], lo, lambda u, v: 1.2 - .5 * v); s.linha([(x - 4, 6, 1.6), (x + 4, 6, 1.6)], (150, 118, 100), .7)
+    return grime(s.fim(seed, 5, False), seed * 7, 18, 60)
+
+
+G5 = {"1": "0010 0110 0010 0010 0111", "9": "0110 1001 0111 0001 0110", "5": "1111 1000 1110 0001 1110", "7": "1111 0001 0010 0100 0100"}
+def GL(t): return np.concatenate([np.pad(np.repeat(np.array([[int(v) for v in r] for r in G5[c].split()]), 2, 0), ((0, 0), (0, 2))) for c in t], 1)
+
+
+def yard():
+    """What stands beyond the tracks: water tower, palms, lamp, station. Lines 0 to BED + 2."""
+    s = Cena(W, BED + 4, BED + 2, .3, .3); wood, iron = (150, 92, 72), (74, 52, 62)
+    for z in (22, 0):
+        for x in (110, 152): s.linha([(x + (-6 if x < 130 else 6), 0, z), (x, 76, z)], (58, 40, 52) if z else (134, 88, 78), 3.4)
+        s.linha([(106, 22, z), (156, 60, z)], (70, 48, 58) if z else (156, 104, 88), 1.4); s.linha([(156, 22, z), (106, 60, z)], (70, 48, 58) if z else (156, 104, 88), 1.4); s.linha([(105, 40, z), (157, 40, z)], (84, 58, 64), 1.6)
+    s.box(102, 76, -2, 58, 3, 28, (108, 70, 66)); yy, xx = np.mgrid[0:s.h * K, 0:s.w * K]; cx, r = 134.6, 28.5                          # the tank, round
+    x, y = xx / K, s.base - yy / K; u = (x - cx) / r; e = np.sqrt(np.clip(1 - u ** 2, 0, 1)) * 5; m = (np.abs(u) < 1) & (y > 84 - e) & (y < 118 + e * .2); l = np.clip(.46 + .5 * u + .75 * np.exp(-((u - .62) / .2) ** 2), .3, 1.55); pl = .9 + .16 * (np.floor(np.arcsin(np.clip(u, -1, 1)) * 9) % 2); s.c[m] = (np.array(wood, float) * (l * pl)[..., None])[m]; s.a |= m
+    for b in (90, 101, 112): q = m & (np.abs(y - b + e) < .9); s.c[q] = (np.array([226, 170, 130.]) * (l * .8)[..., None])[q]
+    k = (y > 116 - e) & (y < 138) & (np.abs(x - cx) < (138 - y) * 1.42 + 1) & (np.abs(u) < 1.13); t = np.clip((x - cx) / np.maximum(1, (138 - y) * 1.42), -1, 1); s.c[k] = (np.array([182, 74, 54.]) * np.clip(.6 + .5 * t + .5 * np.exp(-((t - .5) / .25) ** 2), .4, 1.6)[..., None])[k]; s.a |= k; s.linha([(163, 0, 0), (163, 84, 0)], (120, 82, 76), 1); s.linha([(167, 0, 0), (167, 84, 0)], (170, 116, 98), 1)
+    for v in range(3, 84, 5): s.linha([(163, v, 0), (167, v, 0)], (160, 108, 92), .8)
+    st = 372                                                       # the station: its end wall and its long side, and a platform roof
+    s.box(st + 14, 0, 4, 140, 52, 40, (206, 146, 98), 1, .62, lambda u, v: 1.05 - .22 * v); s.box(st + 14, 0, 3.6, 140, 15, .4, (124, 62, 58), 1, 1); s.poly([(st + 4, 50, -6), (st + 150, 50, -6), (st + 150, 74, 26), (st + 18, 74, 26)], (182, 78, 54), lambda u, v: .78 + .4 * v)
+    for i in range(1, 9): f = i / 9; s.linha([(st + 4 + 14 * f, 50 + 24 * f, -6 + 32 * f), (st + 150, 50 + 24 * f, -6 + 32 * f)], (126, 48, 42), .9)
+    for x in range(st + 8, st + 150, 5): s.linha([(x, 50, -6), (x + 9, 74, 26)], (150, 60, 46), .5)
+    s.linha([(st + 4, 50, -6), (st + 150, 50, -6)], (238, 150, 100), 1.6); s.linha([(st + 18, 74, 26), (st + 150, 74, 26)], (232, 140, 98), 1.8)
+    for x in (st + 26, st + 58, st + 90, st + 122):
+        if x == st + 58: s.box(x, 0, 3, 19, 38, .6, (70, 38, 44), 1, 1); s.box(x + 2, 2, 2.6, 7, 33, .4, (126, 74, 62), 1, 1); s.box(x + 10, 2, 2.6, 7, 33, .4, (126, 74, 62), 1, 1)
+        else: s.box(x, 15, 3, 19, 24, .6, (96, 54, 52), 1, 1); s.poly([(x + 2, 17, 2), (x + 17, 17, 2), (x + 17, 37, 2), (x + 2, 37, 2)], (255, 208, 118), lambda u, v: .74 + .36 * (1 - v)); s.linha([(x + 9.5, 17, 2), (x + 9.5, 37, 2)], (110, 62, 54), 1.2); s.linha([(x + 2, 28, 2), (x + 17, 28, 2)], (110, 62, 54), 1.2); s.box(x - 1, 14, 2, 21, 1.6, 2, (232, 178, 128))
+    for x in (st + 8, st + 48, st + 86): s.box(x, 0, -4, 2.6, 50, 2.6, (96, 62, 62)); s.linha([(x + 2, 40, -4), (x + 10, 50, -4)], (120, 78, 72), 1.4)
+    s.box(262, 0, 2, 2.4, 96, 2.4, (70, 50, 60)); s.box(259, 0, 0, 8, 5, 6, (92, 66, 70)); s.linha([(263, 94, 2), (280, 97, 2)], (104, 74, 76), 1.6); s.poly([(273, 96, 2), (287, 96, 2), (283, 90, 2), (277, 90, 2)], (84, 58, 62)); s.poly([(276, 90, 2), (284, 90, 2), (282, 87, 2), (278, 87, 2)], (255, 238, 170))
+    a = s.fim(8, 12); r = np.random.default_rng(3); im = Image.new("RGBA", (W * K, s.h * K)); d = ImageDraw.Draw(im)                          # palms, leaf by leaf
+    for px, ph, ln in ((206, 92, 30), (228, 74, 25), (330, 84, 27)):
+        q = [(px + 7 * np.sin(t * 1.4) * t, s.base - ph * t) for t in np.linspace(0, 1, 20)]
+        for i in range(19): d.line([(q[i][0] * K, q[i][1] * K), (q[i + 1][0] * K, q[i + 1][1] * K)], fill=(70, 46, 56, 255), width=int(4.6 * K - i * .08 * K)); d.line([((q[i][0] + 1.1) * K, q[i][1] * K), ((q[i + 1][0] + 1.1) * K, q[i + 1][1] * K)], fill=(178, 108, 88, 255) if i % 2 else (120, 74, 70, 255), width=int(1.4 * K))
+        tx, ty = q[-1]
+        for j, an in enumerate(np.linspace(0, 2 * np.pi, 15)[:-1]):
+            f = [(tx + t * ln * np.cos(an), ty - 9 * np.sin(t * 2.2) + t * t * 17 + t * 7 * np.sin(an)) for t in np.linspace(0, 1, 16)]; back = np.sin(an) < 0
+            for i in range(1, 16):
+                (x0, y0), l = f[i], (1 - abs(i / 15 - .45)) * 9
+                for sg in (-1, 1): c = (44, 56, 58, 255) if back else ((88, 96, 66, 255) if sg < 0 else (52, 70, 62, 255)); d.line([(x0 * K, y0 * K), ((x0 + sg * l * .35 + 2 * np.cos(an)) * K, (y0 + l * .8) * K)], fill=c, width=int(1.3 * K))
+            d.line([(u * K, v * K) for u, v in f], fill=(196, 160, 96, 255) if not back else (92, 84, 70, 255), width=int(.9 * K))
+    p = np.array(im.resize((W, s.h), Image.BOX)); m = p[..., 3] > 110; a[m] = np.concatenate([p[m][:, :3], np.full((m.sum(), 1), 255, "u1")], 1); return a[:BED]
+
+
+def bed():
+    """Lines BED to UP: ballast, sleepers and the two rails; all of it at the yard's speed."""
+    h = UP - BED; y, x = np.mgrid[0:h, 0:W]; g = noise(W, h, 2, 1, 61); big = fbm(W, h, 30, 8, 71); c = np.array([104, 70, 78]) * (.62 + .5 * g + .35 * (big - .5))[..., None]; c = np.where((g > .72)[..., None], c * 1.35 + 14, c); c *= np.linspace(.8, 1.12, h)[:, None, None]
+    s = (x + (h - y) * .35) % 16 < 8; z = (y >= 4) & (y < 21); wood = np.array([92, 56, 54]) * (.8 + .5 * noise(W, h, 7, 1, 81))[..., None]; c = np.where((s & z)[..., None], wood, c); e = ((x + (h - y) * .35) % 16 < 1.2) & z; c[e] = 150, 96, 82; c[(s & (y == 21))] = 44, 28, 36
+    for r in (7, 16): c[r - 1] = 255, 206, 150; c[r] = 176, 118, 104; c[r + 1] = 84, 56, 66; c[r + 2] = c[r + 2] * .5
+    c[:2] = c[:2] * .75; return np.clip(c, 0, 255).astype("u1")
+
+
+def platform():
+    """The platform, UP to H, as it is with the camera in the middle: its edge, then slabs in perspective."""
+    n = H - UP; o = np.zeros((n, W, 3)); g = noise(W, n, 2, 1, 91); b = fbm(W, n, 60, 14, 95); r = np.random.default_rng(4); tone = r.random((9, 40))
+    for i in range(n):
+        s = (i + C) / (FEET - UP + C); X = (np.arange(W) - W / 2) / s; t = i / n
+        if i < 7: o[i] = np.array([[255, 214, 150], [226, 160, 118], [150, 98, 90], [126, 80, 80], [112, 70, 74], [100, 62, 68], [88, 54, 62]][i]) * (.88 + .24 * g[i])[:, None]; o[i, (X % 38) < 1] *= .55; continue                    # its edge, seen from the front... and lit
+        row = int(np.searchsorted([14, 23, 34], i, "right")); u = X + 21 * (row % 2); k = np.floor(u / 42).astype(int) % 40; c = np.array([186, 134, 116]) * (.84 + .16 * tone[row, k] + .1 * t)[:, None] * (.9 + .16 * g[i] + .22 * (b[i] - .5))[:, None]; f = u % 42
+        c = np.where((f < 1.1 / s)[:, None], c * .5, np.where((f < 2.3 / s)[:, None], c * 1.18, c)); o[i] = c * (.5 if i in (14, 23, 34) else 1.16 if i in (15, 24, 35) else 1)
+        if 7 <= i < 12: o[i] = o[i] * .25 + np.array([240, 184, 72]) * (.72 + .3 * g[i])[:, None]                                                                  # the yellow line
+    return np.clip(o, 0, 255).astype("u1")
 
 
 def train():
@@ -104,18 +248,6 @@ def train():
     for i in range(7): x = 37 + 31 * i; c = ((92, 84, 112), (132, 74, 70), (70, 88, 98))[i % 3]; R(x - 3, 9, x, 10, ink); R(x, 3 + i % 2, x + 28, 11, ink); R(x + 1, 4 + i % 2, x + 27, 6, tuple(v + 40 for v in c)); R(x + 1, 6, x + 27, 10, c)
     for x in [5, 11, 24, 30] + [37 + 31 * i + d for i in range(7) for d in (3, 8, 19, 24)]: R(x, 11, x + 3, 13, ink)
     a = np.array(im.resize((256, 14), Image.BOX)); a[..., 3] = np.where(a[..., 3] > 127, 255, 0); return a
-
-
-def worker():
-    """A railwayman who swings his lantern: four pictures of 32 x 46."""
-    o = []
-    for t in (-1, -.35, .35, 1):
-        im = Image.new("RGBA", (32 * K, 46 * K), (0, 0, 0, 0)); dr = ImageDraw.Draw(im); ink = (28, 18, 32, 255); L = lambda p, f, w: dr.line([(a * K, b * K) for a, b in p], fill=f, width=int(w * K), joint="curve"); E = lambda x, y, r, f: dr.ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill=f)
-        L([(12, 28), (11, 43)], ink, 6); L([(17, 28), (18, 43)], ink, 6); L([(12, 28), (11, 42)], (58, 62, 96, 255), 4); L([(17, 28), (18, 42)], (74, 80, 118, 255), 4); L([(8, 44), (13, 44)], ink, 3); L([(16, 44), (21, 44)], ink, 3)
-        dr.rounded_rectangle([8 * K, 13 * K, 21 * K, 31 * K], 3 * K, fill=ink); dr.rounded_rectangle([9 * K, 14 * K, 20 * K, 30 * K], 3 * K, fill=(214, 116, 48, 255)); L([(9, 21), (20, 21)], (250, 226, 130, 255), 2); L([(9, 16), (6, 26)], ink, 5); L([(9, 16), (6, 25)], (188, 96, 44, 255), 3)
-        E(14.5, 8, 5.4, ink); E(14.5, 8, 4.4, (150, 96, 70, 255)); dr.rectangle([9 * K, 3 * K, 20 * K, 6 * K], fill=ink); dr.rectangle([10 * K, 2 * K, 19 * K, 5 * K], fill=(66, 72, 108, 255)); L([(17, 6), (22, 6)], ink, 1.5)
-        x, y = 24.5 + 1.2 * t, 24 - 7 * t; L([(19, 16), (x, y)], ink, 5); L([(19, 16), (x, y)], (232, 136, 60, 255), 3); E(x, y, 1.6, (150, 96, 70, 255)); lx = x + 2 * t; L([(x, y), (lx, y + 4)], ink, 1); E(lx, y + 7, 3.6, ink); E(lx, y + 7, 2.6, (255, 232, 140, 255)); a = np.array(im.resize((32, 46), Image.BOX)); a[..., 3] = np.where(a[..., 3] > 127, 255, 0); o.append(a)
-    return o
 
 
 GLYPHS = {c: r.split() for c, r in {"0": "0110 1001 1001 1001 0110", "1": "0010 0110 0010 0010 0111", "2": "1110 0001 0110 1000 1111", "3": "1110 0001 0110 0001 1110", "4": "1001 1001 1111 0001 0001", "5": "1111 1000 1110 0001 1110", "6": "0110 1000 1110 1001 0110", "7": "1111 0001 0010 0100 0100", "8": "0110 1001 0110 1001 0110", "9": "0110 1001 0111 0001 0110", "F": "1111 1000 1110 1000 1000", "P": "1110 1001 1110 1000 1000", "S": "0111 1000 0110 0001 1110", "Z": "1111 0001 0110 1000 1111", "X": "1001 1001 0110 1001 1001", ".": "0000 0000 0000 0000 0100", " ": "0000 0000 0000 0000 0000"}.items()}
@@ -131,10 +263,10 @@ def text(t):
 
 def save(d):
     """Every layer in a PNG of its own: what montar.py reads."""
-    im = lambda a, n: Image.fromarray(a.astype("u1")).save(f"{d}/{n}.png"); im(far()[:HZ], "fundo"); im(front()[:HZ], "frente"); im(floor(), "chao"); im(train(), "trem"); im(np.concatenate(worker(), 1), "ferroviario")
+    im = lambda a, n: Image.fromarray(a.astype("u1")).save(f"{d}/{n}.png"); im(sky()[:76], "ceu"); im(hills(), "serra"); im(town(), "cidade"); im(yard(), "patio"); im(bed(), "trilhos"); im(platform(), "chao"); im(train(), "trem_longe")
+    im(loco(), "trem1_locomotiva"); im(vagao((78, 82, 84), "minerio", 5), "trem2_minerio"); im(vagao((122, 66, 50), "fechado", 6), "trem3_fechado"); im(vagao((104, 98, 98), "tanque", 7), "trem4_tanque")
     p = np.zeros((12, 256, 4), "u1"); p[:, 12:36] = text("FPS"); p[:, 192:216] = text("Z80"); p[:, 228:236] = text("."); p[:, 244:252] = text("X"); im(p, "painel"); im(text("0123456789"), "algarismos")
 
 
 if __name__ == "__main__":
-    import os
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "camadas"); os.makedirs(d, exist_ok=True); save(d); print("camadas/ refeita")

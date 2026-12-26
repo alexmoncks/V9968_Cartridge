@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """patio.cfg + PNGs -> out/PATIO_98.ROM and out/PATIO_88.ROM (V9968 at ports 98h and 88h)."""
-import configparser, os, subprocess, sys
+import configparser, functools, os, subprocess, sys
 import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = HERE + "/out"; H, MID = 212, 128
 
 
-def load(cfg, k, size=None):
-    p = cfg["camadas"][k]; q = os.path.join(HERE, p)
-    if not os.path.exists(q): sys.exit(f"{k}: não achei {p}")
+def load(p, w=None, hs=(1, 212)):
+    q = os.path.join(HERE, p)
+    if not os.path.exists(q): sys.exit(f"não achei {p}")
     a = np.array(Image.open(q).convert("RGBA"))
-    if size and (a.shape[1], a.shape[0]) != size: sys.exit(f"{k}: {p} tem {a.shape[1]}x{a.shape[0]}; precisa ter {size[0]}x{size[1]}")
+    if w and a.shape[1] != w: sys.exit(f"{p}: tem {a.shape[1]} de largura; precisa ter {w}")
+    if not hs[0] <= a.shape[0] <= hs[1]: sys.exit(f"{p}: tem {a.shape[0]} de altura; precisa ter de {hs[0]} a {hs[1]}")
     return a
 
 
@@ -24,61 +25,115 @@ def quantise(L):
     return pal, {k: index(a) for k, a in L.items()}
 
 
-def boxes(a, line, cost=1400):
-    """The front layer -> boxes (x, width, first line) with all that is drawn, each in one half
-    of 256 dots, for the least area copied; a box more is worth `cost` dots."""
-    h = a.shape[0]; T = 8; out = []
-    for half in (0, 256):
-        m = a[:, half:half + 256] > 0; top = [int(np.argmax(r.any(1))) if r.any() else h for r in np.split(m, 256 // T, 1)]; best = [(0, [])]
-        for j in range(1, len(top) + 1):
-            c = [(best[j - 1][0], best[j - 1][1])] if top[j - 1] == h else []
-            for i in range(j):
-                t = min(top[i:j])
-                if t < h: c.append((best[i][0] + cost + (j - i) * T * (h - t), best[i][1] + [(half + i * T, (j - i) * T, t)]))
-            best.append(min(c, key=lambda q: q[0]))
-        out += best[-1][1]
+def boxes(a, cost=700, solid=.6, G=8):
+    """A picture with holes -> rectangles x, y, w, h, solid: all that is drawn, in the pieces that
+    the VDP copies soonest. A command is worth `cost` dots; a dot of a piece without holes, which
+    needs no test, `solid` of one. Pieces do not cross the column 256."""
+    H_, W_ = a.shape; m = a > 0; out = []
+    for x0 in range(0, W_, 256):
+        q = m[:, x0:x0 + 256]; h, w = -(-H_ // G), -(-q.shape[1] // G); pad = np.zeros((h * G, w * G), int); pad[:H_, :q.shape[1]] = q; inside = np.zeros_like(pad); inside[:H_, :q.shape[1]] = 1
+        s, t = (np.pad(v.reshape(h, G, w, G).sum((1, 3)).cumsum(0).cumsum(1), ((1, 0), (1, 0))).tolist() for v in (pad, inside)); n = lambda s, y, x, Y, X: s[Y][X] - s[y][X] - s[Y][x] + s[y][x]
+        @functools.lru_cache(None)
+        def best(y, x, Y, X):
+            if not n(s, y, x, Y, X): return 0, ()
+            while not n(s, y, x, y + 1, X): y += 1
+            while not n(s, Y - 1, x, Y, X): Y -= 1
+            while not n(s, y, x, Y, x + 1): x += 1
+            while not n(s, y, X - 1, Y, X): X -= 1
+            area = n(t, y, x, Y, X); full = n(s, y, x, Y, X) == area; r = cost + area * (solid if full else 1), ((y, x, Y, X, full),)
+            if full or area < cost: return r
+            for k in range(y + 1, Y):
+                u = best(y, x, k, X)
+                if u[0] < r[0]:
+                    v = best(k, x, Y, X)
+                    if u[0] + v[0] < r[0]: r = u[0] + v[0], u[1] + v[1]
+            for k in range(x + 1, X):
+                u = best(y, x, Y, k)
+                if u[0] < r[0]:
+                    v = best(y, k, Y, X)
+                    if u[0] + v[0] < r[0]: r = u[0] + v[0], u[1] + v[1]
+            return r
+        for y, x, Y, X, full in best(0, 0, h, w)[1]:
+            b = q[y * G:Y * G, x * G:X * G]; r, c = np.flatnonzero(b.any(1)), np.flatnonzero(b.any(0)); out.append((x0 + x * G + int(c[0]), y * G + int(r[0]), int(c[-1] - c[0]) + 1, int(r[-1] - r[0]) + 1, full))
     return out
 
 
+def full(a):
+    """The first line of the lines at the bottom that have no hole at all."""
+    k = a.shape[0]
+    while k and (a[k - 1] > 0).all(): k -= 1
+    return k
+
+
 def build():
-    cfg = configparser.ConfigParser(inline_comment_prefixes=(";",)); cfg.read(HERE + "/patio.cfg", encoding="utf-8"); v = cfg["velocidades"]; w = cfg["lugares"]; L = {"chao": load(cfg, "chao")}
-    if L["chao"].shape[1] != 512 or not 20 <= L["chao"].shape[0] <= 100: sys.exit("chao: precisa ter 512 de largura e de 20 a 100 de altura")
-    n = L["chao"].shape[0]; hz = H - n; L["fundo"] = load(cfg, "fundo"); L["frente"] = load(cfg, "frente", (512, hz)); L["trem"] = load(cfg, "trem"); L["personagem"] = load(cfg, "personagem"); L["painel"] = load(cfg, "painel", (256, 12)); L["algarismos"] = load(cfg, "algarismos", (80, 12))
-    if L["fundo"].shape[0] != hz or not 256 <= L["fundo"].shape[1] <= 512: sys.exit(f"fundo: precisa ter {hz} de altura e de 256 a 512 de largura")
-    if L["trem"].shape[1] != 256: sys.exit("trem: precisa ter 256 de largura")
-    nq = w.getint("quadros_do_personagem"); mw = L["personagem"].shape[1] // nq
-    if nq != 4 or L["personagem"].shape[1] % 4 or mw > 63: sys.exit("personagem: quatro quadros iguais lado a lado, de até 63 pontos cada")
-    feet, strip = v.getint("linha_dos_pes") - hz, v.getint("faixa"); vb, vf = v.getfloat("fundo"), v.getfloat("frente")
-    if strip < 2: sys.exit("faixa: no mínimo 2")
-    fast = vf + (1 - vf) * (n - 1) / feet; reach = min(118, int(127 / max(1, fast))); c0, c1 = MID - reach, MID + reach; pal, ix = quantise(L)
-    far = ix["fundo"]; far = np.concatenate([far, far], 1)[:, :512] if far.shape[1] < 512 else far; mid = (512 - 256) // 2
-    # bank 0: the sources
-    src = np.zeros((1024, 256), "u1"); y = 0; eq = {}
-    def put(name, a):
-        nonlocal y
-        if y + a.shape[0] > 1024: sys.exit(f"{name}: as camadas não cabem no banco 0 da VRAM")
-        src[y:y + a.shape[0], :a.shape[1]] = a; eq[name] = y; y += a.shape[0]
-    for k, a in (("V_FAR", far), ("V_FRONT", ix["frente"])): put(k, a[:, :256]); src[y:y + hz] = a[:, 256:]; y += hz
-    put("V_TRAIN", ix["trem"]); put("V_MAN", ix["personagem"]); put("V_PANEL", ix["painel"]); put("V_DIGIT", ix["algarismos"]); scr = np.zeros((1024, 256), "u1"); scr[hz:H] = ix["chao"][:, :256]; scr[256 + hz:256 + H] = ix["chao"][:, 256:]
-    off = lambda c, s: int(np.floor(mid + (c - MID) * s + .5)); cams = [min(c1, max(c0, c)) for c in range(256)]; far_o = [off(c, vb) for c in cams]; front_o = [off(c, vf) for c in cams]; tabs = {}; floor_o = []; wide = max(strip, v.getint("faixa_larga")); s88 = int(os.environ.get("FAIXA_88", v.getint("faixa_88")))
-    if s88 < 2 or n > 42 * min(strip, s88): sys.exit("faixa: o chão tem faixas demais; aumente 'faixa'")
+    cfg = configparser.ConfigParser(inline_comment_prefixes=(";",)); cfg.read(HERE + "/patio.cfg", encoding="utf-8"); P = cfg["planos"]; v = cfg["chao"]; far, near, pan = cfg["trem_longe"], cfg["trem"], cfg["painel"]
+    floor = load(v["arquivo"], 512, (20, 100)); n = floor.shape[0]; hz = H - n; names = list(P); part = {}; L = {"chao": floor}
+    for k in names:
+        f, y, s = [x.strip() for x in P[k].split(",")]; part[k] = int(y), float(s); L[k] = load(f, 512, (1, hz - int(y)))
+    for q, t in ((far, "trem_longe"), (near, "trem")):
+        if q["depois_de"] not in names: sys.exit(f"{t}: depois_de precisa ser um dos planos")
+    L["longe"] = load(far["arquivo"], None, (1, 100)); files = [x.strip() for x in near["arquivos"].split(",")]
+    for i, f in enumerate(files): L[f"carro{i + 1}"] = load(f, None, (1, 128))
+    for k in L:
+        if L[k].shape[1] > 256 and k not in part and k != "chao": sys.exit(f"{k}: no máximo 256 de largura")
+    L["painel"] = load(pan["arquivo"], 256, (12, 12)); L["algarismos"] = load(pan["algarismos"], 80, (12, 12)); pal, ix = quantise(L)
+    feet, strip, wide, s88 = v.getint("linha_dos_pes") - hz, v.getint("faixa"), v.getint("faixa_larga"), v.getint("faixa_88"); v0 = v.getfloat("comeca")
+    if min(strip, wide, s88) < 2 or n > 42 * min(strip, wide, s88): sys.exit("faixa: no mínimo 2, e no máximo 42 faixas no chão")
+    fast = max([v0 + (1 - v0) * (n - 1) / feet] + [s for _, s in part.values()]); reach = min(118, int(127 / fast)); c0, c1 = MID - reach, MID + reach; off = lambda c, s: int(np.floor(MID + (c - MID) * s + .5)); cams = [min(c1, max(c0, c)) for c in range(256)]
+    # the sources: banks 0 and 2 of the VRAM
+    src = {0: np.zeros((1024, 256), "u1"), 2: np.zeros((1024, 256), "u1")}; top = {0: 0, 2: 0}; at = {}
+    def put(name, a, b):
+        y = top[b]
+        if y + a.shape[0] > 1024: sys.exit(f"{name}: as imagens não cabem no banco {b} da VRAM")
+        src[b][y:y + a.shape[0], :a.shape[1]] = a; at[name] = b, y; top[b] = y + a.shape[0]
+    put("painel", ix["painel"], 0); put("algarismos", ix["algarismos"], 0)
+    for k in names: put(k, np.concatenate([ix[k][:, :256], ix[k][:, 256:]]), 0)
+    for k in [k for k in ix if k == "longe" or k.startswith("carro")]: put(k, ix[k], 2)
+    # what is drawn, back to front: (layer, object, x, bank, copy or see through, y, height, width, source x, source line)
+    E = []; model = []; order = {k: i for i, k in enumerate(names)}; area = [0, 0]
+    def item(lay, ob, x, b, op, y, h, w, sx, sl):
+        if h > 0 and w > 0: E.append((lay | ob << 4, x, 0x10 | b, op, y, h, w, sx, sl)); area[op == 0x98] += h * min(w, 256) // (2 if ob == 0 else 1)
+    for i, k in enumerate(names):
+        a, (y, s) = ix[k], part[k]; h = a.shape[0]; last = h; f = full(a); model.append((k, y, i, 0, 0))
+        while last and any(part[q][0] + full(ix[q]) <= y + last - 1 < part[q][0] + ix[q].shape[0] for q in names[i + 1:]): last -= 1            # hidden by what comes in front
+        for x, t, w, u, full_ in boxes(a[:last]) if last else []: item(i, 0, x, at[k][0], 0xD0 if full_ else 0x98, y + t, u, w, x & 255, at[k][1] + t + (h if x > 255 else 0))
+        if k == far["depois_de"]: a = ix["longe"]; [item(len(names), 1, x, 2, 0xD0 if f_ else 0x98, far.getint("y") + t, u, w, x, at["longe"][1] + t) for x, t, w, u, f_ in boxes(a, 9999)]; model.append(("longe", far.getint("y"), len(names), 1, 0))
+        if k == near["depois_de"]:
+            for j, c in enumerate(int(x) for x in near["composicao"].split(",")):
+                a = ix[f"carro{c}"]; dx = -j * near.getint("distancia"); [item(i, 2, dx + x & 0xFFFF, 2, 0xD0 if f_ else 0x98, near.getint("y") + t, u, w, x, at[f"carro{c}"][1] + t) for x, t, w, u, f_ in boxes(a, 2400)]; model.append((f"carro{c}", near.getint("y"), i, 2, -j * near.getint("distancia")))
+            cars = j + 1
+    for x, w in ((8, 48), (192, 64)): item(len(names) + 1, 0, x, 0, 0x98, 4, 12, w, x, at["painel"][1])
+    for q in E:
+        if q[4] + q[5] > hz: sys.exit(f"há um desenho que passa da linha {hz}, onde o chão começa")
+    if near.getfloat("pausa") < 10: sys.exit("trem: pausa de no mínimo 10 segundos, para o trem de longe passar")
+    if len(names) + 2 > 8: sys.exit("no máximo 6 planos")
+    sp = [s for _, s in part.values()] + [far.getfloat("velocidade")]; offs = [[off(c, s) for c in cams] for s in sp] + [[0] * 256]; tabs = {}; floor_o = []
     for st in (strip, wide, s88):                                  # the second set is for the turbo R at 98h, the third for the port 88h
-        lines = list(range(hz, H, st)); sp = [vf + (1 - vf) * (y_ - hz + (st - 1) / 2) / feet for y_ in lines]; floor_o.append([[off(c, s) for s in sp for _ in range(st)][:n] for c in cams])
-        tabs[st] = b"".join(b"".join(bytes([(off(c, s) + 7) // 8, -off(c, s) & 7, lines[i + 1] - 2 if i + 1 < len(lines) else 255]) for i, s in enumerate(sp)).ljust(128, b"\0") for c in cams)
-    bx = boxes(ix["frente"], eq["V_FRONT"])
-    if not 1 <= len(bx) <= 16: sys.exit("frente: precisa ter algum desenho, em no máximo 16 partes")
-    man_y = w.getint("personagem_y"); ty = w.getint("trem_y")
-    if man_y + L["personagem"].shape[0] > hz or ty + L["trem"].shape[0] > hz: sys.exit(f"trem e personagem: não podem passar da linha {hz}, onde o chão começa")
-    eq.update(HZ=hz, CAM0=c0, CAM1=c1, TRAINY=ty, TRAINH=L["trem"].shape[0], TRAIN0=w.getint("trem_inicio"), TRAINN=-w.getint("trem_fim"), MANX=w.getint("personagem_x"), MANY=man_y, MANW=mw, MANH=L["personagem"].shape[0], PANELH=12, PANELX=220, T_PAL=0x8000, T_OFF=0x8300)
-    b1 = (pal.tobytes() + bytes(far_o) + bytes(front_o)).ljust(0x4000, b"\0"); V = [(p, src[64 * p:64 * p + 64].tobytes()) for p in range(-(-y // 64))] + [(16 + p, scr[64 * p:64 * p + 64].tobytes()) for p in range(8)]
-    os.makedirs(OUT, exist_ok=True); open(OUT + "/paginas.asm", "w").write("        db " + ", ".join(str(p) for p, _ in V) + ", 0xFF\n")
-    open(OUT + "/caixas.asm", "w").write(f"        db {len(bx)}\n" + "".join(f"        dw {x}\n        db {x & 255}\n        dw {eq['V_FRONT'] + t + (hz if x > 255 else 0)}, {bw}\n        db {t}, {hz - t}\n" for x, bw, t in bx))
+        lines = list(range(hz, H, st)); q = [v0 + (1 - v0) * (y_ - hz + (st - 1) / 2) / feet for y_ in lines]; floor_o.append([[off(c, s) for s in q for _ in range(st)][:n] for c in cams])
+        tabs[st] = b"".join(b"".join(bytes([(off(c, s) + 7) // 8, -off(c, s) & 7, lines[i + 1] - 2 if i + 1 < len(lines) else 255]) for i, s in enumerate(q)).ljust(128, b"\0") for c in cams)
+    scr = np.zeros((1024, 256), "u1"); scr[hz:H] = ix["chao"][:, :256]; scr[256 + hz:256 + H] = ix["chao"][:, 256:]; sine = bytes(int(round(MID + reach * np.sin(t * 2 * np.pi / 512))) for t in range(512)); nv = near.getint("pontos_por_quadro"); end = 256 + 128 + cars * near.getint("distancia") + 256
+    eq = dict(HZ=hz, CAM0=c0, CAM1=c1, NLAYER=len(offs), FAR0=256 + max(offs[len(names)]), FARN=256 - min(offs[len(names)]), NEARV=nv, NEAR1=end, NEAR0=-256 - int(near.getfloat("pausa") * 60 * nv) & 0xFFFF, V_PANEL=at["painel"][1], V_DIGIT=at["algarismos"][1], PANELH=12, PANELX=220, T_PAL=0x8000, T_SINE=0x8300, T_OFF=0x8500)
+    b1 = (pal.tobytes() + sine + b"".join(bytes(o) for o in offs)).ljust(0x4000, b"\0"); V = [(16 * b + p, a[64 * p:64 * p + 64].tobytes()) for b, a, m in ((0, src[0], top[0]), (1, scr, 512), (2, src[2], top[2])) for p in range(-(-m // 64))]
+    os.makedirs(OUT, exist_ok=True); open(OUT + "/paginas.asm", "w").write("".join(f"        db {p}\n" for p, _ in V) + "        db 0xFF\n")
+    for ob in (1, 2): open(f"{OUT}/lista{ob}.asm", "w").write("".join(f"        db {a}\n        dw {x}\n        db {b}, {op}, {y}, {h}\n        dw {w}\n        db {sx}\n        dw {sl}\n" for a, x, b, op, y, h, w, sx, sl in E if a >> 4 == ob) + "        db 0xFF\n")
+    cmds = b""; most = 0
+    for c in range(256):                                           # the layers' commands, cut to what shows (the first 8 dots are masked)
+        o = b""; k = 0; prev = 0
+        for a, x, b, op, y, h, w, sx, sl in E:
+            if a >> 4:
+                if a >> 4 != prev: o += bytes([0xF0 + (a >> 4)])
+                prev = a >> 4; continue
+            prev = 0; X = x - offs[a][c]; l, u = max(8, X), min(256, X + w)
+            if u <= l: continue
+            o += bytes([b, (sx + l - X) & 255, 0]) + sl.to_bytes(2, "little") + bytes([l & 255, 0, y, 0]) + (u - l).to_bytes(2, "little") + bytes([h, 0, 0, 0, op]); k += 1
+            if k == 1: o += b"\xf0"
+        o += b"\xff"; most = max(most, k); assert len(o) <= 512, "desenhos demais numa posição da câmera"; cmds += o.ljust(512, b"\0")
     for port in ("98", "88"):
-        open(OUT + "/equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {x}\n" for k, x in eq.items())); r = subprocess.run(["z80asm", "-o", OUT + "/b0.bin", "--label=" + OUT + "/labels.txt", "patio.asm"], cwd=HERE, capture_output=True, text=True)
+        open(OUT + "/equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\nNSCR: equ {3 * -(-n // (strip if port == '98' else s88))}\n" + "".join(f"{k}: equ {x}\n" for k, x in eq.items())); r = subprocess.run(["z80asm", "-o", OUT + "/b0.bin", "--label=" + OUT + "/labels.txt", "patio.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
-        rom = open(OUT + "/b0.bin", "rb").read(); assert len(rom) == 0x4000, len(rom); rom += b1 + (tabs[strip] + tabs[wide] if port == "98" else tabs[s88] * 2) + b"".join(d for _, d in V); used = len(rom); size = 1 << max(17, (used - 1).bit_length()); open(f"{OUT}/PATIO_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
-    np.savez_compressed(OUT + "/modelo.npz", pal=pal, far=far, front=ix["frente"], floor=ix["chao"], train=ix["trem"], man=ix["personagem"], panel=ix["painel"], digits=ix["algarismos"], far_o=far_o, front_o=front_o, floor_o=floor_o, **{k: x for k, x in eq.items() if k in ("HZ", "TRAINY", "TRAINH", "MANX", "MANY", "MANW")})
-    print(f"PATIO_98.ROM e PATIO_88.ROM: {used // 1024} KB usados de {size // 1024}; câmera de {c0} a {c1}; faixas de {strip} linhas no chão ({wide} no turbo R em 98h, {s88} na porta 88h); frente em {len(bx)} caixas, {100 * sum(b * (hz - t) for _, b, t in bx) // (512 * hz)}% da área")
+        rom = open(OUT + "/b0.bin", "rb").read(); assert len(rom) == 0x4000, len(rom); rom += b1 + (tabs[strip] + tabs[wide] if port == "98" else tabs[s88] * 2) + cmds + b"".join(d for _, d in V); used = len(rom); size = 1 << max(17, (used - 1).bit_length()); open(f"{OUT}/PATIO_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
+    np.savez_compressed(OUT + "/modelo.npz", pal=pal, offs=offs, floor=ix["chao"], floor_o=floor_o, HZ=hz, ordem=np.array(model, dtype=object), **{"i_" + k: ix[k] for k in ix})
+    print(f"PATIO_98.ROM e PATIO_88.ROM: {used // 1024} KB usados de {size // 1024}; câmera de {c0} a {c1}; até {most} desenhos por quadro, fora os trens; por quadro, sem o trem: {area[0]} pontos copiados e uns {area[1] - sum(e[5] * e[6] for e in E if e[0] >> 4 == 2)} recortados")
 
 
 if __name__ == "__main__": build()

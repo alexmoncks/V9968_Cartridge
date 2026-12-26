@@ -1,16 +1,18 @@
 ; SPDX-License-Identifier: MIT
 ; Copyright (c) 2026 Alex Moncks
 ; ============================================================================
-; patio.asm - a railway yard with parallax: a far layer, a train, a front layer
-; cut out over them, and a floor whose scroll changes every STRIP lines.
-; SCREEN 8 on a V9968 with 4 MB; ASCII16 MegaROM made by montar.py.
+; patio.asm - a railway yard with parallax: seven depths, two trains that go by, and a
+; platform whose scroll changes every few lines. SCREEN 8 on a V9968 with 4 MB;
+; ASCII16 MegaROM made by montar.py.
 ;
-; VRAM bank 0: the layers and the pieces that move (sources). Bank 1: what the
-; screen shows, 512 dots wide: lines 0 to HZ-1 hold two places, 256 dots each, one
-; on show and one being drawn; lines HZ to 211 hold the floor, which never changes.
-; ROM bank 0 code, 1 tables, 2-5 the floor's scroll for each place of the camera
-; (128 bytes each: R#26, R#27, line of the next interrupt; 4-5 with wide strips, for
-; a turbo R whose V9968 is at 98h: there each access waits 8 us), 6 on the VRAM's pages.
+; VRAM banks 0 and 2: the layers and the trains (sources). Bank 1: what the screen shows,
+; 512 dots wide: lines 0 to HZ-1 hold two places, 256 dots each, one on show and one being
+; drawn; lines HZ to 211 hold the platform, which never changes.
+; ROM bank 0 code, 1 tables, 2-5 the platform's scroll for each place of the camera (128
+; bytes each: R#26, R#27, line of the next interrupt; 4-5 with wide strips, for a turbo R
+; whose V9968 is at 98h: there each access waits 8 us), 6-13 the commands that draw the
+; layers for each place of the camera (512 bytes each, cut to the screen), 14 on the
+; VRAM's pages. Only the trains' commands are worked out here.
 ; z80asm reads names that start with A_, L_ and the like as registers: not here.
 ; ============================================================================
         include "out/equ.asm"
@@ -28,16 +30,13 @@ shown:      equ 0xC006                  ; the place on show, 0 or 1, and its cam
 camsh:      equ 0xC007
 hid:        equ 0xC008                  ; the hidden one's
 cam:        equ 0xC009
-cdir:       equ 0xC00A                  ; the camera goes by itself: 1 or -1
+vel:        equ 0xC00A                  ; the camera's speed when the keys move it, in quarters
 auto:       equ 0xC00B
 sptr:       equ 0xC00C                  ; 2
 bcount:     equ 0xC00E
 spl:        equ 0xC00F
-qn:         equ 0xC010
-qr:         equ 0xC011                  ; 2
-qw:         equ 0xC013                  ; 2
-trainx:     equ 0xC015                  ; 2
-turn:       equ 0xC017
+gw:         equ 0xC011                  ; 2: where PIECE writes
+turn:       equ 0xC015                  ; 2: blanks, for the camera and the distant train
 keyold:     equ 0xC018
 secs:       equ 0xC019                  ; blanks since the last count
 count:      equ 0xC01A                  ; pictures since then
@@ -45,6 +44,10 @@ fps:        equ 0xC01B
 speed:      equ 0xC01C                  ; 2: VELOC's count
 my_slot:    equ 0xC01E
 bdst:       equ 0xC01F                  ; the command being made: banks, operation, line, height
+obj:        equ 0xC030                  ; 3 x 2: 0, the distant train's place, the near one's
+camf:       equ 0xC036                  ; quarters of a dot
+nxt:        equ 0xC038                  ; 2
+want:       equ 0xC037                  ; the speed that the keys ask for
 bop:        equ 0xC020
 py:         equ 0xC021
 ph:         equ 0xC022
@@ -54,9 +57,12 @@ psy:        equ 0xC026                  ; 2
 drawn:      equ 0xC028                  ; the figures in the panel
 pause:      equ 0xC029
 slow:       equ 0xC02A                  ; 0, or 2: the ROM banks with wide strips
-foff:       equ 0xC02B
-queue:      equ 0xC100
-offs:       equ 0xC400                  ; far and front offsets, 256 each
+group1:     equ 0xC100                  ; the commands of the distant train, and of the near one
+group2:     equ 0xC140
+one:        equ 0xC0E0                  ; a command by itself
+sched:      equ 0xC600                  ; 2 x 128: the platform's scroll, for each place
+offs:       equ 0xD000                  ; each layer's offsets, 256 for each
+sine:       equ 0xD800                  ; 512: the camera's own way
 im2tab:     equ 0xC800
 
         org 0x4000
@@ -69,7 +75,7 @@ init:   di
         ld sp, 0xF1C0
         ld hl, 0xC000
         ld de, 0xC001
-        ld bc, 0x0FFF
+        ld bc, 0x1FFF
         ld (hl), 0
         ldir
         call 0x0138                     ; page 2 -> the slot of page 1
@@ -100,11 +106,13 @@ init:   di
         call vdp_init
         ld hl, T_OFF
         ld de, offs
+        ld bc, 256 * NLAYER
+        ldir
+        ld hl, T_SINE
+        ld de, sine
         ld bc, 512
         ldir
         call upload
-        ld a, 2                         ; the floor's scroll
-        ld (0x7000), a
         ld hl, im2tab                   ; IM 2: any vector -> C9C9h
         ld de, im2tab + 1
         ld bc, 256
@@ -129,10 +137,11 @@ init:   di
         ld (cam), a
         ld (camsh), a
         ld a, 1
-        ld (cdir), a
         ld (auto), a
-        ld hl, TRAIN0
-        ld (trainx), hl
+        ld hl, FAR0
+        ld (obj + 2), hl
+        ld hl, NEAR0
+        ld (obj + 4), hl
         ld a, 0xFF
         ld (drawn), a
         ld a, 0x20                      ; dark, blank interrupts
@@ -166,167 +175,270 @@ picture:
         call keys
         call move
         call figures
-        ; far: the VDP draws while the Z80 goes on
-        ld a, 0xD0                      ; HMMM
-        ld (bop), a
-        ld a, (cam)
+        ld a, (cam)                     ; the platform's scroll, out of the way of the ROM banks
+        ld b, a
+        rlca
+        and 1
+        add a, 2
+        ld hl, slow
+        add a, (hl)
+        ld (0x7000), a
+        ld a, b
+        and 127
+        rrca
         ld l, a
-        ld h, offs >> 8
-        ld a, (hl)
-        ld de, V_FAR
-        call band
-        ; the train: its place is one of the far layer
-        ld a, 0x98                      ; LMMM, colour 0 does not draw
-        ld (bop), a
-        ld a, (cam)
+        and 0x3F
+        or 0x80
+        ld h, a
+        ld a, l
+        and 0x80
         ld l, a
-        ld h, offs >> 8
-        ld e, (hl)
-        ld d, 0
-        ld hl, (trainx)
-        or a
-        sbc hl, de
-        ld de, V_TRAIN
-        ld (psy), de
-        ld de, 256
-        ld (pw), de
-        xor a
-        ld (psx), a
-        ld a, TRAINY
-        ld (py), a
-        ld a, TRAINH
-        ld (ph), a
-        call piece
-        ; the front: only the boxes that have something in them (montar.py finds them)
-        ld a, (cam)
-        ld l, a
-        ld h, (offs >> 8) + 1
-        ld a, (hl)
-        ld (foff), a
-        ld hl, boxes
-        ld b, (hl)
-        inc hl
-pi_f:   push bc
-        ld e, (hl)                      ; its place in the layer
-        inc hl
-        ld d, (hl)
-        inc hl
-        push de
-        ld de, psx                      ; dot, line (2), width (2), place on the screen, height
-        ld a, (hl)
-        ld (de), a
-        inc hl
-        ld de, psy
-        ldi
-        ldi
-        ld de, pw
-        ldi
-        ldi
-        ld de, py
-        ldi
-        ldi
-        pop de
-        push hl
-        ex de, hl
-        ld a, (foff)
+        ld a, (hid)
+        rrca
         ld e, a
-        ld d, 0
-        or a
-        sbc hl, de
-        call piece
-        pop hl
-        pop bc
-        djnz pi_f
-        ; who stands there
-        ld a, (cam)
-        ld l, a
-        ld h, (offs >> 8) + 1
-        ld e, (hl)
-        ld d, 0
-        ld hl, MANX
-        or a
-        sbc hl, de
-        ex de, hl
-        ld a, (turn)
-        rrca
-        rrca
-        rrca
+        ld d, sched >> 8
+        ld bc, NSCR
+        ldir
+        ld a, (cam)                     ; the commands for this place, from the back to the front
+        ld b, a
+        rlca
+        rlca
+        rlca
         and 7
-        ld c, a
-        ld b, 0
-        ld hl, steps
-        add hl, bc
-        ld a, (hl)
-        ld (psx), a
-        ex de, hl
-        ld de, V_MAN
-        ld (psy), de
-        ld de, MANW
-        ld (pw), de
-        ld a, MANY
-        ld (py), a
-        ld a, MANH
-        ld (ph), a
-        call piece
-        ; the panel
-        ld hl, 0
-        ld de, V_PANEL
-        ld (psy), de
-        ld de, 256
-        ld (pw), de
-        xor a
-        ld (psx), a
-        ld a, 4
-        ld (py), a
-        ld a, PANELH
-        ld (ph), a
-        call piece
-pi_1:   call pump
-        ld a, (qn)
-        or a
-        jr nz, pi_1
+        add a, 6
+        ld (0x7000), a
+        ld a, b
+        and 31
+        add a, a
+        or 0x80
+        ld h, a
+        ld l, 0
+        call send
 pi_2:   in a, (VDP_CTRL)                ; the last command is over
         rrca
         jr c, pi_2
         ld a, 1
         ld (ready), a
         ret
-steps:  db 0, MANW, 2 * MANW, 3 * MANW, 3 * MANW, 2 * MANW, MANW, 0
 
-; the camera, the train and the clock of what moves
+; commands from HL on: bank byte, R#32 to R#46. F0h: work out the trains' (the VDP has a long
+; copy to do); F1h, F2h: they go here; FFh: the end
+send:   ld a, (hl)
+        cp 0xF0
+        jr nc, se_m
+        ld b, a
+se_1:   in a, (VDP_CTRL)
+        rrca
+        jr c, se_1
+        ld a, b
+        ld c, VDP_IND
+        di                              ; (a late split shows a wrong line: 8 us at most each time)
+        out (VDP_CTRL), a
+        ld a, 0x80 + 30
+        out (VDP_CTRL), a
+        ei
+        ld a, 32
+        di
+        out (VDP_CTRL), a
+        ld a, 0x80 + 17
+        out (VDP_CTRL), a
+        ei
+        inc hl
+        outi
+        outi
+        outi
+        outi
+        outi
+        outi
+        outi
+        ld a, (hid)                     ; the second place is 256 lines below
+        out (VDP_IND), a
+        inc hl
+        outi
+        outi
+        outi
+        outi
+        outi
+        outi
+        outi
+        jr send
+se_m:   inc hl
+        cp 0xFF
+        ret z
+        push hl
+        cp 0xF0
+        jr z, se_2
+        ld hl, group1
+        cp 0xF1
+        jr z, se_3
+        ld hl, group2
+se_3:   call send
+        pop hl
+        jr send
+se_2:   ld hl, group1
+        ld (gw), hl
+        ld hl, lista1
+        call trains
+        ld hl, group2
+        ld (gw), hl
+        ld hl, lista2
+        call trains
+        pop hl
+        jr send
+; what moves by itself: HL = its list
+trains: ld a, (hl)                      ; the layer (bits 0-3), and which of the two (4-5)
+        cp 0xFF
+        jr nz, tr_1
+        ld hl, (gw)
+        ld (hl), a
+        ret
+tr_1:   inc hl
+        ld e, (hl)                      ; its place there
+        inc hl
+        ld d, (hl)
+        inc hl
+        ld (nxt), hl
+        ld b, a
+        and 15
+        add a, offs >> 8
+        ld h, a
+        ld a, (cam)
+        ld l, a
+        ld c, (hl)
+        ld a, b
+        rrca
+        rrca
+        rrca
+        and 6
+        add a, obj & 255
+        ld l, a
+        ld h, obj >> 8
+        ld a, (hl)
+        inc hl
+        ld h, (hl)
+        ld l, a
+        add hl, de
+        ld e, c
+        ld d, 0
+        or a
+        sbc hl, de
+        ld a, h                         ; far beyond a side?
+        inc a
+        cp 2
+        jr nc, tr_2
+        push hl
+        ld hl, (nxt)
+        ld de, bdst                     ; the rest, as PIECE wants it
+        ld bc, 9
+        ldir
+        pop hl
+        call piece
+tr_2:   ld hl, (nxt)
+        ld de, 9
+        add hl, de
+        jr trains
+
+; the trains and the camera
 move:   ld a, (pause)
         or a
         ret nz
-        ld hl, turn
-        inc (hl)
-        ld a, (hl)
-        rrca
-        jr c, mv_1
-        ld hl, (trainx)
-        dec hl
-        ld (trainx), hl
-        ld de, TRAINN                   ; (minus the place where it ends)
+        ld hl, (turn)
+        inc hl
+        ld (turn), hl
+        ld hl, (obj + 2)                ; far away: a dot each time, to the left, once; the near one
+        ld de, FARN                     ; starts it again when it leaves (never both: less to copy)
         add hl, de
-        ld a, h
-        rlca
-        jr nc, mv_1
-        ld hl, TRAIN0
-        ld (trainx), hl
-mv_1:   ld a, (auto)
+        bit 7, h
+        jr nz, mv_1
+        ld hl, (obj + 2)
+        dec hl
+        ld (obj + 2), hl
+mv_1:   ld hl, (obj + 4)                ; the near one, to the right; beyond the sides it takes its time
+        ld de, NEARV
+        add hl, de
+        ld (obj + 4), hl
+        ld de, NEAR1
         or a
+        sbc hl, de
+        bit 7, h
+        jr nz, mv_2
+        ld hl, NEAR0
+        ld (obj + 4), hl
+        ld hl, FAR0
+        ld (obj + 2), hl
+mv_2:   ld a, (auto)
+        or a
+        jr z, mv_4
+        ld hl, (turn)                   ; by itself: slower and slower to each end and back
+        ld a, h
+        and 1
+        add a, sine >> 8
+        ld h, a
+        ld b, (hl)
+        ld hl, cam
+        ld a, (hl)
+        cp b
         ret z
-        ld a, (cdir)
-        ld b, a
+        jr c, mv_3
+        sub b                           ; two dots at most, if the keys have left it far
+        cp 3
+        ld a, b
+        jr c, mv_x
+        ld a, (hl)
+        sub 2
+        jr mv_x
+mv_3:   ld a, b
+        sub (hl)
+        cp 3
+        ld a, b
+        jr c, mv_x
+        ld a, (hl)
+        add a, 2
+mv_x:   ld (hl), a
+        ret
+mv_4:   ld a, (want)                    ; the keys: the speed changes a quarter of a dot each time
+        ld hl, vel
+        sub (hl)
+        jr z, mv_6
+        jp m, mv_5
+        inc (hl)
+        jr mv_6
+mv_5:   dec (hl)
+mv_6:   ld e, (hl)
+        ld a, e
+        rlca
+        sbc a, a
+        ld d, a
         ld a, (cam)
-        add a, b
+        ld l, a
+        ld h, 0
+        add hl, hl
+        add hl, hl
+        ld a, (camf)
+        or l
+        ld l, a
+        add hl, de
+        ld a, l
+        and 3
+        ld (camf), a
+        srl h
+        rr l
+        srl h
+        rr l
+        ld a, l
+        cp CAM0
+        jr c, mv_7
+        cp CAM1 + 1
+        jr nc, mv_8
         ld (cam), a
-        cp CAM1
-        jr nc, mv_2
-        cp CAM0 + 1
-        ret nc
-mv_2:   ld a, b
-        neg
-        ld (cdir), a
+        ret
+mv_7:   ld a, CAM0
+        jr mv_9
+mv_8:   ld a, CAM1
+mv_9:   ld (cam), a
+        xor a
+        ld (vel), a
+        ld (camf), a
         ret
 
 ; left and right move the camera; space: by itself again; ESC stops all
@@ -336,28 +448,25 @@ keys:   ld a, 7
         ld a, 8
         call row
         ld c, a
+        ld d, 0
         bit 4, c
         jr nz, ky_1
-        xor a
-        ld (auto), a
-        ld a, (cam)
-        cp CAM0 + 2
-        jr c, ky_1
-        sub 2
-        ld (cam), a
+        ld d, 0 - 8
 ky_1:   bit 7, c
         jr nz, ky_2
+        ld d, 8
+ky_2:   ld a, d
+        ld (want), a
+        or a
+        jr z, ky_4
         xor a
         ld (auto), a
-        ld a, (cam)
-        cp CAM1 - 1
-        jr nc, ky_2
-        add a, 2
-        ld (cam), a
-ky_2:   bit 0, c
+ky_4:   bit 0, c
         jr nz, ky_3
         ld a, 1
         ld (auto), a
+        xor a
+        ld (vel), a
 ky_3:   ld a, b
         and 4
         ld hl, keyold
@@ -388,7 +497,10 @@ figures:
         ld (hl), a
         ld d, 40
 ; A = 0 to 99 -> two figures in the panel's source, from the dot D on
-two:    ld b, 0 - 1
+two:    ld hl, hid                      ; (SEND: not in the second place)
+        ld e, (hl)
+        ld (hl), 0
+        ld b, 0 - 1
 tw_1:   inc b
         sub 10
         jr nc, tw_1
@@ -400,52 +512,36 @@ tw_1:   inc b
         add a, 8
         ld d, a
         pop af
-digit:  push af
+        call digit
+        ld a, e
+        ld (hid), a
+        ret
+digit:  push de
+        add a, a
+        add a, a
+        add a, a
+        ld e, a
+        ld hl, dgt
         push de
-        call qnew
+        ld de, one
+        ld bc, 17
+        ldir
         pop de
-        pop af
-        ld (hl), 0                      ; in bank 0
-        inc hl
-        add a, a
-        add a, a
-        add a, a
-        ld (hl), a
-        inc hl
-        ld (hl), 0
-        inc hl
-        ld (hl), V_DIGIT & 255
-        inc hl
-        ld (hl), V_DIGIT >> 8
-        inc hl
-        ld (hl), d
-        inc hl
-        ld (hl), 0
-        inc hl
-        ld (hl), V_PANEL & 255
-        inc hl
-        ld (hl), V_PANEL >> 8
-        inc hl
-        ld (hl), 8
-        inc hl
-        ld (hl), 0
-        inc hl
-        ld (hl), PANELH
-        inc hl
-        xor a
-        ld (hl), a
-        inc hl
-        ld (hl), a
-        inc hl
-        ld (hl), a
-        inc hl
-        ld (hl), 0xD0
-        push de
-        call pump
+        ld a, e
+        ld (one + 1), a
+        ld a, d
+        ld (one + 5), a
+        ld hl, one
+        call send
         pop de
         ret
+dgt:    db 0, 0, 0
+        dw V_DIGIT
+        db 0, 0
+        dw V_PANEL
+        db 8, 0, PANELH, 0, 0, 0, 0xD0, 0xFF
 ; how many times the Z80 of 3.58 MHz, with a decimal
-panel:  call qclear
+panel:
         ld hl, (speed)
         ld de, 75                       ; to the nearest
         add hl, de
@@ -471,50 +567,13 @@ pn_3:   inc b
         pop af
         ld d, PANELX + 16
         call digit
-pn_4:   call pump
-        ld a, (qn)
-        or a
-        jr nz, pn_4
 pn_5:   in a, (VDP_CTRL)
         rrca
         jr c, pn_5
         ret
 
 ; ---------------------------------------------------------------- commands
-; a layer 512 dots wide (two halves, one below the other) from the dot A on. DE = its line
-band:   push af
-        push de
-        ld (psx), a
-        ld (psy), de
-        ld e, a
-        ld d, 0
-        ld hl, 256
-        or a
-        sbc hl, de
-        ld (pw), hl
-        xor a
-        ld (py), a
-        ld a, HZ
-        ld (ph), a
-        ld hl, 0
-        call piece
-        pop hl
-        pop af
-        or a
-        ret z
-        ld de, HZ
-        add hl, de
-        ld (psy), hl
-        ld l, a
-        ld h, 0
-        ld (pw), hl
-        ex de, hl
-        ld hl, 256
-        or a
-        sbc hl, de
-        xor a
-        ld (psx), a
-; PW x PH dots from PSX, PSY of bank 0 -> the hidden place, at HL (signed), PY; cut at the sides
+; PW x PH dots from PSX, PSY of a bank -> a command for the hidden place, at HL (signed), PY; cut at the sides
 piece:  ld a, h
         or a
         jr z, pc_2
@@ -546,40 +605,35 @@ pc_2:   ld e, l                         ; E = DX
         pop hl
         jr nc, pc_3
         ld (pw), hl
-pc_3:   push de
-        call qnew
-        pop de
-        ld (hl), 0x10                   ; from bank 0 to bank 1
+pc_3:   ld c, e
+        ld hl, (gw)
+        ld a, (bdst)                    ; to bank 1, from which one
+        ld (hl), a
         inc hl
         ld a, (psx)
         ld (hl), a
         inc hl
         ld (hl), 0
         inc hl
-        ld a, (psy)
-        ld (hl), a
-        inc hl
-        ld a, (psy + 1)
-        ld (hl), a
-        inc hl
+        ld de, (psy)
         ld (hl), e
+        inc hl
+        ld (hl), d
+        inc hl
+        ld (hl), c
         inc hl
         ld (hl), 0
         inc hl
-        ld a, (py)
-        ld (hl), a
+        ld de, (py)                     ; PY and PH
+        ld (hl), e
         inc hl
-        ld a, (hid)                     ; the second place is 256 lines below
-        ld (hl), a
+        inc hl                          ; (SEND knows which place)
+        ld bc, (pw)
+        ld (hl), c
         inc hl
-        ld a, (pw)
-        ld (hl), a
+        ld (hl), b
         inc hl
-        ld a, (pw + 1)
-        ld (hl), a
-        inc hl
-        ld a, (ph)
-        ld (hl), a
+        ld (hl), d
         inc hl
         xor a
         ld (hl), a
@@ -590,53 +644,8 @@ pc_3:   push de
         inc hl
         ld a, (bop)
         ld (hl), a
-; the next command, if the last one is over
-pump:   ld a, (qn)
-        or a
-        ret z
-        in a, (VDP_CTRL)
-        rrca
-        ret c
-        ld hl, qn
-        dec (hl)
-        ld hl, (qr)
-        ld a, (hl)
-        ld b, 30
-        call wregi
-        ld a, 32
-        ld b, 17
-        call wregi
         inc hl
-        ld bc, 15 * 256 + VDP_IND
-        otir
-        ld a, l                         ; 32 entries, round
-        or a
-        jr nz, pm_1
-        ld a, h
-        cp (queue >> 8) + 2
-        jr nz, pm_1
-        ld hl, queue
-pm_1:   ld (qr), hl
-        ret
-; HL = the free entry (it counts from now on: no PUMP before it is full)
-qnew:   ld hl, qn
-        inc (hl)
-        ld hl, (qw)
-        push hl
-        ld de, 16
-        add hl, de
-        ld a, h
-        cp (queue >> 8) + 2
-        jr nz, qn_1
-        ld hl, queue
-qn_1:   ld (qw), hl
-        pop hl
-        ret
-qclear: ld hl, queue
-        ld (qr), hl
-        ld (qw), hl
-        xor a
-        ld (qn), a
+        ld (gw), hl
         ret
 
 ; ---------------------------------------------------------------- interrupts
@@ -729,24 +738,10 @@ is_s:   ld a, (shown)                   ; R#26 = 0 or 32: the place
         out (VDP_CTRL), a
         ld a, 0x80 + 19
         out (VDP_CTRL), a
-        ld a, (camsh)                   ; 128 bytes for each place of the camera
-        ld h, a
-        rlca
-        and 1
-        add a, 2
-        ld hl, slow
-        add a, (hl)
-        ld (0x7000), a
-        ld a, (camsh)
-        and 127
+        ld a, (shown)
         rrca
         ld l, a
-        and 0x3F
-        or 0x80
-        ld h, a
-        ld a, l
-        and 0x80
-        ld l, a
+        ld h, sched >> 8
         ld (sptr), hl
         ld hl, secs
         inc (hl)
@@ -762,8 +757,7 @@ is_s:   ld a, (shown)                   ; R#26 = 0 or 32: the place
         jp is_e
 
 ; turns of a loop from one blank to the next
-veloc:  call qclear
-        ld hl, bcount
+veloc:  ld hl, bcount
         ld a, (hl)
 vl_a:   cp (hl)
         jr z, vl_a
@@ -831,8 +825,8 @@ wregi:  set 7, b                        ; the same with the interrupts on
         out (VDP_CTRL), a
         ei
         ret
-upload: ld hl, pages                    ; ROM banks from 6 on -> the VRAM's pages in this list
-        ld c, 6
+upload: ld hl, pages                    ; ROM banks from 14 on -> the VRAM's pages in this list
+        ld c, 14
 up_1:   ld a, (hl)
         cp 0xFF
         ret z
@@ -937,6 +931,7 @@ st_2:   di
 msg_vdp:
         db "PATIO: V9968 not found.", 0
 pages:  include "out/paginas.asm"
-boxes:  include "out/caixas.asm"
+lista1: include "out/lista1.asm"
+lista2: include "out/lista2.asm"
 b0_end:
         ds 0x8000 - $, 0
