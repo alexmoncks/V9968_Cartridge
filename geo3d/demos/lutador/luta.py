@@ -99,7 +99,7 @@ def main():
     def dots4(b, x, y, a):                                          # a picture of 4 bits a dot, 256 dots a line; x even
         a = np.pad(a, ((0, 0), (0, a.shape[1] & 1))); L = V[b].reshape(2048, 128); L[y:y + a.shape[0], x // 2:(x + a.shape[1]) // 2] = a[:, 0::2] << 4 | a[:, 1::2]
     # ---- fighters: a bank each, wherever he is loaded; 16-dot columns, copied to the sprite sheet when shown
-    PV = {}; shelf = [None, 0, []]                                  # whose, where the next row begins, rows: line, height, dots used
+    somb = {}; PV = {}; shelf = [None, 0, []]                                  # whose, where the next row begins, rows: line, height, dots used
     def place(ix):                                                  # (the tallest come first: any row with room will do)
         w_, y, rows = shelf; h, w = ix.shape; q = next((q for q in rows if q[2] + w <= 256 and q[1] >= h), None)
         if q is None:
@@ -152,7 +152,20 @@ def main():
             an += bytes([len(S), fl]) + (len(steps) // 5).to_bytes(2, "little") + bytes([vx & 255, 0, 0, 0])
             for i, dx, dy, t, ev in S: steps += bytes([num[i, body], round(dx * SX) & 255, round(dy * SY) & 255, t, ev])
         put("T_A_" + who.upper(), an)
-    put("T_STEP", steps)
+        if who != "fx":                                            # what a Super shows after its dark opening, for the shadow: 8 bits a dot, colours 81-95, from a new page on
+            t_ = 0; sh = []
+            for i, _, _, t, _ in A["super"][0]:
+                t_ += t
+                if t_ > 48 and i not in sh: sh.append(i)
+            A8 = PV[who].reshape(2048, 256); y_ = -(-len(PV[who][:np.flatnonzero(PV[who].any(1))[-1] + 1]) // 128) * 64; rows = []; e_ = {}
+            for i in sorted(sh, key=lambda i: -IX[who, i].shape[0]):
+                ix = IX[who, i]; h, w = ix.shape; q_ = next((q_ for q_ in rows if q_[2] + w <= 256), None)
+                if q_ is None:
+                    if y_ < 1024 < y_ + h: y_ = 1024
+                    q_ = [y_, h, 0]; rows.append(q_); y_ += h
+                assert y_ <= 1536, f"{who}: sombras demais"; A8[q_[0]:q_[0] + h, q_[2]:q_[2] + w] = np.where(ix, PSET["branco"] * 16 + ix, 0); e_[num[i, A["super"][3]]] = bytes([num[i, A["super"][3]], q_[0] // 1024, q_[2], q_[0] % 1024 & 255, q_[0] % 1024 >> 8, w, h, -w % 16]); q_[2] += w
+            assert len(e_) <= 8; print(f"{who}: sombra de {len(e_)} poses, até a página {-(-y_ // 64)}"); somb[who] = b"".join(e_.values()).ljust(64, b"\xff")
+    put("T_STEP", steps); q_ = [lab.get("x") or put("T_SOMB" + w_.upper(), somb[w_]) or lab["T_SOMB" + w_.upper()] for w_ in who4]; put("T_SOMB", b"".join(x.to_bytes(2, "little") for x in q_))
     # ---- HUD sprites
     hud = {}; f = lambda n, ix: hud.__setitem__(n, tile(ix))
     def rows(*c):                                                  # a bar of len(c) lines, as the chip shrinks 16 lines to them
@@ -235,7 +248,7 @@ def main():
     import sons; put("T_SOM", b""); snd = sons.tables(lab["T_SOM"]); lab.pop("T_SOM"); put("T_SOM", snd); au = sons.build(cfg["sons"], base, names, film=(vid, filme.START["noite1"] / filme.FPS, filme.SOUND, filme.BLANK / 2 / filme.FPS) if film else None, who=who4); ne = len(sons.EFFECTS); put("T_SMPFX", au["fx"] if au else b"\xff" * ne); put("T_VOZ", au["voz"] if au else b"\xff" * (len(who4) * len(names))); put("T_PCM", au["psgptr"] if au else bytes(52)); put("T_NAR", au["nar"] if au else b"\xff" * 9)
     put("T_PAL", pal.tobytes()[:288])
     # ---- what the ROM holds after the two first banks: script and sound (below bank 256), then the VRAM's pages by parts
-    pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
+    pad = lambda d: [d[i:i + 0x4000].ljust(0x4000, b"\0") for i in range(0, len(d), 0x4000)]; ab = []; q = dict(OPL=0, SEQ=0, SELE=0, VSM=0, NAR=0, ABERT=int(bool(fl)), TITY=146 if fl else 176); add = lambda L: (ab.extend(L), 2 + len(ab) - len(L))[1]; RB = sons.CHUNK * sons.RING; mus = b""
     q.update(MENUBANK=add([menus.ljust(0x4000, b"\0")]), STAGEBANK=add([arenas.dark(b) for b in stg]))
     if fl: q.update(SCRBANK=add(fl["script"]), PIECEBANK=add([fl["pieces"]])); put("T_PLANE", fl["planes"]); pb = add(fl["pals"]); ab[q["SCRBANK"] - 2:q["SCRBANK"] - 2 + len(fl["script"])] = [filme.fixpal(b, pb) for b in fl["script"]]
     if au:
@@ -244,15 +257,16 @@ def main():
         for d, ni in ((au["music"], au["ni"]), (au["music2"] or bytes(sons.CHUNK), max(0, len(au["music2"]) // sons.CHUNK - 1))):   # a track: where it begins, and where it goes on
             m0 = add([d[i:i + PB].ljust(0x4000, b"\0") for i in range(0, len(d), PB)]); n = len(d) // sons.CHUNK; at = lambda c, left: bytes([m0 + c // sons.PERBANK]) + (0x8000 + c % sons.PERBANK * sons.CHUNK).to_bytes(2, "little") + bytes([sons.PERBANK - c % sons.PERBANK]) + left.to_bytes(2, "little"); mus += at(0, n) + at(ni, n - ni)
         put("T_MUS", mus)
-        import musicas; F_ = [(w_, f"{base}/{cfg['musicas'][w_]}") for w_ in (*who4, "selecao") if os.path.exists(f"{base}/{cfg['musicas'].get(w_, '')}") and w_ in cfg["musicas"]]
+        import musicas; F_ = [(w_, f"{base}/{cfg['musicas'][w_]}") for w_ in (*who4, "vs", "selecao") if os.path.exists(f"{base}/{cfg['musicas'].get(w_, '')}") and w_ in cfg["musicas"]]
         if F_:                                                      # the songs of notes: their instruments go after the voices
-            mb = -(-(RB + n128(au["big"]["data"]) * 128) // 512) * 512; sg = musicas.build(F_, min(330 * 1024, 636 * 1024 - mb), 0x200000 + mb, "selecao"); pg = lambda a: bytes([p0 + (a >> 14)]) + (0x8000 + (a & 0x3FFF)).to_bytes(2, "little"); hb = b"".join(sg["songs"][w_]["heads"] for w_, _ in F_); p0 = add(pad(hb + sg["pool"])); th = {}; ram = lambda a: (0x200000 + a).to_bytes(3, "big")
+            mb = -(-(RB + n128(au["big"]["data"]) * 128) // 512) * 512; sg = musicas.build(F_, min(330 * 1024, 636 * 1024 - mb), 0x200000 + mb, ("selecao", "vs")); pg = lambda a: bytes([p0 + (a >> 14)]) + (0x8000 + (a & 0x3FFF)).to_bytes(2, "little"); hb = b"".join(sg["songs"][w_]["heads"] for w_, _ in F_); p0 = add(pad(hb + sg["pool"])); th = {}; ram = lambda a: (0x200000 + a).to_bytes(3, "big")
             for i, (w_, _) in enumerate(F_):
                 s_ = sg["songs"][w_]; m0 = add(s_["pages"]); at = lambda x: bytes([m0 + x[0]]) + (0x8000 + x[1]).to_bytes(2, "little"); t_ = at((0, 0)) + at(s_["loop"]) + bytes([1]) + pg(512 * i) + ram(musicas.HEADS); x = mb; c_ = b""
                 for k_, (o_, n_) in enumerate(s_["pieces"]):
                     u_ = bytes([n_]) + pg(len(hb) + o_) + ram(x); x += 512 * n_
                     if k_ < s_["own"]: c_ += u_
                     else: t_ += u_
+                if w_ == "vs": put("T_VSM", t_[:6]); q["VSM"] = 1; assert len(s_["pieces"]) <= s_["own"]; continue
                 if w_ == "selecao": put("T_COMUM", t_[6:] + c_ + b"\0"); put("T_SELE", t_[:6]); q["SELE"] = 1; assert len(s_["pieces"]) <= s_["own"]; continue
                 if i == len(F_) - 1: put("T_COMUM", c_ + b"\0")
                 assert x <= 636 * 1024; th[w_] = put(f"T_TEMA_{w_.upper()}", t_ + b"\0") or lab[f"T_TEMA_{w_.upper()}"]
@@ -289,7 +303,7 @@ def main():
     put("T_LOAD", ent); put("T_FACE", bytes(face[w_] for w_ in who4)); put("T_FLOAD", b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + bytes([s_]) for n, o_, s_ in fheads)); hd = lambda L_: b"".join(bytes([n]) + (lab["T_LOAD"] + o_).to_bytes(2, "little") + b"\0" for n, o_ in L_); put("T_SEG", hd(heads)); put("T_STAGE", hd(sheads)); q["NSEG"] = len(SEGS); assert all(len(L_) < 256 for L_ in SEGS); print("partes (páginas de 16 KB):", [len(L_) for L_ in SEGS], "arenas:", [sum(d is not None for _, d in a["pages"]) for a in AR])
     if fl: put("T_DEMO", filme.demos(cfg["demo"], names, 0x8000 + len(b1), {w: i for i, w in enumerate(who4)}, {n: i for i, n in enumerate(["patio"] + [a["name"] for a in AR])}))
     assert len(b1) <= 0x4000, f"tabelas: {len(b1)} bytes"
-    eq = dict(**q, NWHO=len(who4), NSTAGE=len(stg), **{f"{n}{i + 1}": v for i, t in enumerate(telas.BOX) for n, v in zip(("BX", "BY", "BW", "BH"), t)}, **{f"{n}{i + 1}": v for i, t in enumerate(telas.THUMB) for n, v in zip(("AX", "AY", "AW", "AH"), t)}, NANIMS=len(names), FEET=pe, STRIP=arenas.STRIP, YH=yh, YA=ya, MTOP=top, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
+    eq = dict(**q, NSOMB=8, NWHO=len(who4), NSTAGE=len(stg), **{f"{n}{i + 1}": v for i, t in enumerate(telas.BOX) for n, v in zip(("BX", "BY", "BW", "BH"), t)}, **{f"{n}{i + 1}": v for i, t in enumerate(telas.THUMB) for n, v in zip(("AX", "AY", "AW", "AH"), t)}, NANIMS=len(names), FEET=pe, STRIP=arenas.STRIP, YH=yh, YA=ya, MTOP=top, **{"AN_" + n.upper(): i for i, n in enumerate(names)}, **{"FX_" + n.upper(): i for i, n in enumerate(cfg["anim"]["fx"])}, **sprite, **{"S_" + n: v for n, v in base_.items()}, **{"SN_" + n.upper(): i + 1 for i, n in enumerate(sons.EFFECTS)}, **{"PS_" + n.upper(): v for n, v in PSET.items()}, **lab)
     os.makedirs(HERE + "/out/inc", exist_ok=True)
     for port in ("98", "88"):
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)

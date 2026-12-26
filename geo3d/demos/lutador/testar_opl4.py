@@ -9,7 +9,7 @@ for n in ["menu"] + WHO:
     m = open(f"{T}/{n}.bin", "rb").read(); a, r = q["skip"]; v = q["voices"]; e = []; h = len(q["songs"]["songs"][WHO[0]]["heads"]); lo = 0x300
     if m[:lo] != v[:lo] or m[a + r:a + r + len(v) - a] != v[a:]: e.append("vozes")
     if m[q["base"] - 1:q["base"]] and a + r + len(v) - a > q["base"]: e.append("vozes sobre os instrumentos")
-    for name in {"selecao", n if n != "menu" else "selecao"} & set(q["songs"]["songs"]):
+    for name in {"selecao", n if n != "menu" else "selecao"} & (set(q["songs"]["songs"]) - {"vs"}):
         s = q["songs"]["songs"][name]; x = q["base"]; k = len(s["heads"].rstrip(b"\0")) // 12
         if name == n and m[lo:lo + h] != s["heads"]: e.append(f"cabeçalhos de {name}")
         for o, c in s["pieces"]:

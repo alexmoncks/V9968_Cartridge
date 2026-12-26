@@ -82,6 +82,9 @@ for i in range(N):
         bg = np.zeros((212, 256), "u1"); w = lambda a, h, k: np.concatenate([L0[a:a + h], L0[a + h:a + 2 * h]], 1)[:, o[k]:o[k] + 256]; bg[:YA] = w(2 * YA * m[13], YA, 0); bg[YA:YH] = w(E["S_FARS"], YH - YA, 0); t_ = w(E["S_MIDT"], YH - TOP, 1); bg[TOP:YH][t_ > 0] = t_[t_ > 0]; full = np.concatenate([L1[:212], L1[256:468]], 1)
         bg[YH:YC] = full[YH:YC, o[1]:o[1] + 256]
         for j, y in enumerate(ys): bg[y:y + ST] = full[y:y + ST, o[2 + j]:o[2 + j] + 256][:212 - y]
+    if m[0xFD4] & 128:                                                    # the copy with a Super's shadow (sombra.asm)
+        k_ = int(m[0xFD5]); x, y, w, h, sx, sy, bk, mi = map(int, m[0xFD8 + 8 * k_:][:8]); bg = L1[512 + 256 * k_:][:212].copy() if m[0xFD6 + k_] == 2 else bg; b_ = bk >> 4
+        if w: p_ = PZ[str(int(m[0xF64 + (b_ >= 10)]))].reshape(2, 1024, 256)[b_ - (10 if b_ >= 10 else 3)][sy + 256 * (bk & 3):][:h, sx:sx + w]; p_ = p_[:, ::-1] if mi else p_; q_ = bg[y:y + h, x:x + w]; q_[p_ > 0] = p_[p_ > 0]; shad = globals().get("shad", 0) + 1
     for alt in (1, 2, 3):                                                # a full gauge blinks every 8 pictures; the one on show was drawn 1 to 3 pictures ago
         s = Scene(bg); fg = {k: m[0x80 + 32 * j:][:32] for j, k in enumerate(("ryu", "ken", "s1", "s2", "e1", "e2", "e3"))}; r_, k_ = fg["ryu"], fg["ken"]; one = lambda x, y, w, h, nm, pt=16: s.add(x, y, tile(nm, 16, pt), 0, 0, w, h)
         tb = lambda n_, k_: (lambda p: S4[2][(p[0] >> 4) * 256 + (p[1] >> 4) * 16:][:, (p[1] & 15) * 16:])(g(n_)[2 * k_:]); lv = g("T_VIDA"); tm = int(m[0xFB8]); la, lb = (lv[min(104, m[a_] + (0, 2, 1)[alt - 1] * (m[a_] >= q_[13]))] for a_, q_ in ((0xFBC, r_), (0xFBF, k_))); va, vb = lv[r_[13]], lv[k_[13]]
@@ -107,8 +110,8 @@ for i in range(N):
             s.L = []; tl = lambda n_, w, h: (lambda p, q: S4[2][q * 256 + (p >> 4) * 16:][:h, (p & 15) * 16:][:, :w])(E["P_" + n_], E["G_" + n_] >> 4); up = [w_.upper() for w_ in N_]; ro = lambda w_, set_: pal.__setitem__(slice(16 * set_, 16 * set_ + 16), g("T_ROSTOP")[48 * w_:][:48].reshape(16, 3))
             def nm(w_, x, y): s.add(x - W_[w_] // 2, y, tl("N_" + up[w_], W_[w_], 16), 0)
             if vs:
-                pal[48:64] = g("T_VSP")[:48].reshape(16, 3); vv = vs + alt - 1; e_ = 12 * max(0, vv - 140); ro(WHO[0], 2); ro(WHO[1], 4)
-                if vv < 138: s.add(88, 113, tl("VS", 80, 64), 3 if vv < 128 else 5); nm(WHO[0], 48, 149); nm(WHO[1], 208, 149)
+                pal[48:64] = g("T_VSP")[:48].reshape(16, 3); vv = vs + alt - 1; e_ = 12 * max(0, vv - 200); ro(WHO[0], 2); ro(WHO[1], 4)
+                if vv < 198: s.add(88, 113, tl("VS", 80, 64), 3 if vv < 188 else 5); nm(WHO[0], 48, 149); nm(WHO[1], 208, 149)
                 s.add(12 - e_, 37, tl("ROSTO_" + up[WHO[0]], 80, 112), 2); s.add(164 + e_, 37, tl("ROSTO_" + up[WHO[1]], 80, 112), 4, mir=1)
             else:
                 w_ = WHO[0 if m[0x7C] == 2 else 1]; ro(w_, 2); b_ = (m[1] - alt) >> 1 & 31; b_ = 2 * (b_ if b_ < 16 else ~b_ & 15); pal[81] = 31, b_, b_; s.add(48, 11, tl("WINNER", 256, 48)[:, 48:208], 5); s.add(0, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(208, 11, tl("WINNER", 16, 16), 5, 1, 48, 46); s.add(88, 59, tl("ROSTO_" + up[w_], 80, 112), 2); nm(w_, 210, 85); s.add(170, 103, tl("VENCEU", 80, 16), 0); s.add(40, 172, tl(f"FRASE{w_}{m[0xFCE]}", 176, 32), 0)
@@ -128,7 +131,7 @@ for i in range(N):
         for k in ("s1", "s2"): fg[k][10] and obj(fg[k], "FX")
         out = {0: (r_, k_), 1: (r_,), 2: (k_,)}[0 if not ch else 1 if m[0x7C] == 2 else 2]
         for q in out: obj(q, N_[WHO[0 if q is r_ else 1]])
-        for q in out if m[0xFCC] and not ch and not m[0x1F] else ():
+        for q in out if m[0x180] and m[0xFCC] and not ch and not m[0x1F] else ():
             if q[3] == E["AN_SUPER"]: z_ = q.copy(); x_ = q[0] + 256 * q[1] + (-18 if q[2] else 18); z_[0], z_[1], z_[18] = x_ & 255, x_ >> 8, 1; obj(z_, N_[WHO[0 if q is r_ else 1]])
         for q in out: s.add(int(q[0] + 256 * q[1] - cam) - 22, FEET - 4, tile("SOMBRA", 16, 16), 0, 2, 44, 8)
         e = s.draw(); a = np.array(Image.open(f"{T}/f_{i}.png").convert("RGB")).astype(float); a = a[14:226, 32:288]; ok = np.abs(a - e).max(-1) <= 12; ok[s.n > 16] = True; d = int((~ok).sum())

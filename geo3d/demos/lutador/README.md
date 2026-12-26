@@ -105,10 +105,14 @@ round. Os retratos são o rosto da pose parada (`FACES`, em `luta.py`), nas core
 no máximo 16 por linha; só os 14 primeiros mudam durante o round, e só são reenviados quando algo muda (`bars`).
 
 No Super, o cenário escurece (as cores escuras de cada arena ficam em BE00h do banco dela) e o lutador deixa uma sombra
-azul; o conjunto branco dos golpes vira azul enquanto isso (`ghost`, `azul`). Se o Super encerra o round, os raios
+azul; o conjunto branco dos golpes vira azul enquanto isso (`azul`). A sombra não é sprite, porque com os dois lutadores
+e a bola passava de 16 por linha e piscava: é copiada no fundo (`sombra.asm`). Durante a abertura escura o VDP monta uma
+cópia da tela em três páginas livres dos bancos dos lutadores: uma limpa e duas que se alternam, onde o LRMM desenha a
+pose em 8 bits (guardada depois das outras do lutador) e o HMMM repõe o fundo. Enquanto ela dura, o cenário e a câmera
+ficam parados. Na abertura do jogo a sombra continua a ser de sprites (`ghost`). Se o Super encerra o round, os raios
 amarelos tomam a tela, sem placar, por uns 2 s (`rays`), e só então aparece o "K.O.".
 
-Antes da luta vem o "VS" (`vs_spr`, 2,5 s; um golpe pula) e, no fim, a tela "WINNER" com uma de duas frases do vencedor
+Antes da luta vem o "VS" (`vs_spr`, 3,5 s; um golpe pula) e, no fim, a tela "WINNER" com uma de duas frases do vencedor
 (`win_spr`; `PHRASES`, em `luta.py`). Os rostos e as letras vêm de `[rostos]`, no `luta.cfg`: PNG com transparência, até
 80 x 107 pontos, 15 cores cada; sem os arquivos, o rosto da pose parada é ampliado e as letras são desenhadas. Cada rosto
 usa três fileiras de sprites (64, 32 e 16 linhas) para não dividir linhas com a faixa e a caixa da frase: são 16 por linha.
@@ -161,7 +165,7 @@ luta. As partes da abertura vão inteiras, porque abrir uma página leva cerca d
 | | |
 |---|---|
 | gráficos desta ROM, se tudo fosse compactado | 3648 KB em 1282 KB |
-| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6128 KB com as cinco músicas) |
+| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6144 KB com as seis músicas) |
 | um lutador, com as poses usadas / com a folha inteira | cerca de 65 KB / 190 a 250 KB |
 | espera ao entrar na luta, correndo pelos menus (9 s) | cerca de 4 s a 3,58 MHz, com o tema |
 
@@ -171,6 +175,8 @@ Na luta toca o tema do segundo lutador e nos menus o da escolha (`selecao`), em 
 seção `[musicas]` do `luta.cfg` aponta um registro VGM de uma placa com QSound para cada um; os arquivos ficam só na sua
 máquina, como as folhas.
 
+- `vs` é a música da tela "VS": entra com ela, e 5,2 s depois dá lugar ao tema, como no original. Os instrumentos dela e os
+  da escolha ficam sempre na memória.
 - Os 16 canais do QSound viram as vozes 8 a 23 do OPL4, um para um; as amostras viram os instrumentos. As que quase não
   têm agudos vão numa taxa menor, para um tema caber em 300 KB.
 - Um poço de amostras serve a todos os temas. As da música dos menus, e outras comuns, ficam na memória do OPL4 desde o

@@ -275,6 +275,7 @@ hudn:   equ 0xCFCA                      ; 1: the gauges were drawn again
 sfin:   equ 0xCFCB                      ; 1: a Super ended the round: rays behind, no bars
 vst:    equ 0xCFCD                      ; blanks left of the "VS" screen
 faixa:  equ 0xCFD0                      ; 3: the colour of the winner's band
+vmus:   equ 0xCFF2                      ; 2: pictures until the fight's song takes the place of the "VS" one
 frase:  equ 0xCFCE                      ; which of his two phrases the winner says
 sombra: equ 0xCFCC                      ; not 0: the Super's blue shadows have their colours; pictures they last
 hudf:   equ 0xCFC2                      ; tables that lack all of the bars' sprites
@@ -403,6 +404,12 @@ sc_u:   ld (hl), c
         ld a, 0x08                      ; sprites on
         ld b, 8
         call wreg
+        ld a, 47                        ; LRMM: 1:1, in the whole bank
+        ld b, 17
+        call wreg
+        ld hl, vi_w
+        ld bc, 12 * 256 + VDP_IND
+        otir
         ld a, 0x1E                      ; line interrupts
         ld b, 0
         call wreg
@@ -574,6 +581,7 @@ mn_6:   in a, (VDP_CTRL)
         ld (ready), a
         jp main
 
+vi_w:   dw 256, 0, 0, 0, 255, 1023
 wreg:   out (VDP_CTRL), a
         ld a, b
         or 0x80
@@ -1021,6 +1029,10 @@ sc_c:
         cp 3
         ld a, 0x25                      ; the bank on show: the menus' 5,
         jr nz, sc_b
+        ld a, (snst)                    ; the copy with a Super's shadow,
+        rlca
+        ld a, 0x20 + SNB
+        jr c, sc_b
         ld a, (sfin)
         or a
         ld hl, stkind
@@ -1062,10 +1074,18 @@ sc_a:   ld c, a
         ld a, 0xFF
         ld (de), a
         ret
-sc_f:   ld a, (sfin)
+sc_f:   ld a, (snst)
+        rlca
+        ld a, (snsh)
+        jr c, sc_e
+        ld a, (sfin)
         or a
         jr z, sc_n
         ld a, (frame)
+        rrca
+        rrca
+sc_e:   add a, a
+        add a, a
         ld b, a
         ld a, 0x7F                      ; the Super's background, two pictures
         ld (de), a
@@ -1182,7 +1202,11 @@ sprites:
         cp 3
         jp nz, msprites
         call bars
-        ld hl, satbuf + HUDB
+        ld a, (sombra)                  ; the stage itself again
+        or a
+        jr nz, sp_4
+        ld (snst), a
+sp_4:   ld hl, satbuf + HUDB
         ld (satp), hl
         ld a, (vst)
         or a
@@ -1215,6 +1239,7 @@ sp_1:   ld ix, f1
         call ghost
         ld ix, f2
         call ghost
+        call sombras
         ld a, (superf)                  ; the last one is gone
         or a
         jr nz, sp_3
@@ -1330,7 +1355,7 @@ nome:   push bc
 vs_spr: ld hl, satbuf                   ; all the 64 sprites are for this
         ld (satp), hl
         ld e, 0                         ; the faces come from the sides
-        sub 140
+        sub 200
         jr c, vs_1
         ld e, a
         add a, a
@@ -1340,7 +1365,7 @@ vs_spr: ld hl, satbuf                   ; all the 64 sprites are for this
         ld e, a
 vs_1:   push de
         ld a, (vst)                     ; then the letters, white at first
-        cp 138
+        cp 198
         jr nc, vs_3
         push af
         ld hl, vs_t
@@ -1348,7 +1373,7 @@ vs_1:   push de
         ld bc, 11
         ldir
         pop af
-        cp 128
+        cp 188
         jr c, vs_2
         ld a, PS_BRANCO
         ld (wat), a
@@ -4251,8 +4276,20 @@ newmatch:
         or a
         ld a, 0
         jr nz, nm_1
-        ld a, 150
+        ld a, 210
 nm_1:   ld (vst), a
+        if VSM
+        ld hl, 0
+        or a
+        jr z, nm_2
+        ld a, (mcur)                    ; (only where the fight's song plays)
+        cp 3
+        jr nz, nm_2
+        ld hl, T_VSM
+        call qgo
+        ld hl, 312
+nm_2:   ld (vmus), hl
+        endif
         ld hl, 0
         ld (wins1), hl
         ld a, h
@@ -4332,6 +4369,7 @@ re_1:
         xor a
         ld (kot), a
         ld (superf), a
+        ld (snst), a
         ld (stopt), a
         ld (aipos), a
         ld (aiguard), a
@@ -4377,13 +4415,20 @@ ro_p:   call pal_at
 vslog:  dec a
         ld (vst), a
         jr z, vl_1
-        cp 100
+        cp 160
         ret nc
-        ld b, a
         ld a, (pads + 2)
         ld hl, pads + 6
         or (hl)
         ret z
+        if VSM
+        ld hl, (vmus)                   ; so the song too
+        ld a, h
+        or l
+        jr z, vl_1
+        ld hl, 1
+        ld (vmus), hl
+        endif
 vl_1:   xor a
         ld (vst), a
         ld hl, T_PAL + PS_FOGO * 48
@@ -4608,7 +4653,10 @@ pa_5:   ld (de), a
 pa_2:   ld a, 1
         ld (0x7000), a
         ret
-logic:  ld hl, fart
+logic:  ld a, (snst)                    ; a Super's shadow: the stage stands still
+        or a
+        jr nz, lg_1
+        ld hl, fart
         dec (hl)
         jr nz, lg_1
         ld a, (strate)
@@ -4635,7 +4683,21 @@ lg_a:   ld b, a
         pop bc
 lg_b:   ld a, b
 lg_0:   ld (farn), a
-lg_1:   ld a, (vst)
+lg_1:
+        if VSM
+        ld hl, (vmus)                   ; 5.2 s after the "VS" began, the fight's song
+        ld a, h
+        or l
+        jr z, lg_c
+        dec hl
+        ld (vmus), hl
+        ld a, h
+        or l
+        ld a, (who2)
+        call z, qstart
+lg_c:
+        endif
+        ld a, (vst)
         or a
         jp nz, vslog
         ld a, (champt)
@@ -4821,7 +4883,10 @@ ag_1:   ld (foe), hl
         ld (shot), de
         ret
 
-camera: ld hl, (f1 + O_X)
+camera: ld a, (snst)
+        or a
+        ret nz
+        ld hl, (f1 + O_X)
         ld de, (f2 + O_X)
         add hl, de
         srl h
@@ -5133,7 +5198,11 @@ azul:   ld a, PS_BRANCO * 16
         otir
         ret
 ; the shadow a Super leaves: the fighter IX again, 18 dots behind, in blue
-ghost:  ld a, (superf)
+; (only in the opening's fights, whose pictures are elsewhere; else sombra.asm)
+ghost:  ld a, (demo)
+        or a
+        ret z
+        ld a, (superf)
         or a
         ret nz
         ld a, (ix + O_ANIM)
@@ -5174,6 +5243,7 @@ super:  ld a, (ix + O_GAUGE)            ; a level of the gauge
         ld a, 48
         ld (superf), a
         ld (superw), ix
+        call snapon
         ld iy, e3
         ld (iy + O_ON), 1
         ld (iy + O_PAL), 0x40
@@ -5896,6 +5966,7 @@ msg_vdp:
 msg_vram:
         db "LUTA: it needs a V9968 with 4 MB.", 0
         include "abertura.asm"
+        include "sombra.asm"
         if SEQ
         include "musica.asm"
         endif
