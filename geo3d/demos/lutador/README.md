@@ -181,8 +181,7 @@ máquina, como as folhas.
   pula o "VS" continua a ouvir a música dele até o tema chegar. As vozes ficam em 11 kHz para caber tudo em 508 KB.
 - Os 16 canais do QSound viram as vozes 8 a 23 do OPL4, um para um; as amostras viram os instrumentos. As que quase não
   têm agudos vão numa taxa menor, para um tema, com os do "VS", caber em 206 KB.
-- Um poço de amostras serve a todos os temas. As da música dos menus, e outras comuns, ficam na memória do OPL4 desde o
-  título, antes das vozes; as de um só tema chegam quando o lutador é escolhido, com a música dos menus tocando.
+- Um poço de amostras na ROM serve a todas as músicas. Ao ligar chegam as do "VS", as dos menus e então as vozes.
 - A partitura é um fluxo de comandos por retraço (`score`): nota, volume, altura, silêncio, espera. Num quadro cheio, o
   que pode esperar vai para o seguinte.
 - Precisa de 512 KB de RAM no OPL4. Com menos, ou sem os arquivos, toca a gravada.
@@ -227,7 +226,7 @@ jogo calam. O terceiro e o quarto lutador ainda não têm vozes.
 | | Com OPL4 (MoonSound) | Sem OPL4 |
 |---|---|---|
 | música | 8 bits, 22050 Hz, da ROM para um anel de 1,4 s na RAM do OPL4 | não há |
-| efeitos, vozes e narrador | 12403 Hz, 7 canais; 8958 Hz se a placa tem 256 KB | efeitos sintetizados no PSG |
+| efeitos, vozes e narrador | 11025 Hz, 7 canais; 8958 Hz se a placa tem 256 KB | efeitos sintetizados no PSG |
 | vozes no PSG | | 4 bits, 7800 Hz, no Super, na derrota e no narrador (menos o K.O.): o jogo para enquanto fala |
 
 A ROM leva as amostras em duas qualidades e escolhe pela RAM da placa: 384 KB ou mais, ou 256 KB;
