@@ -165,7 +165,7 @@ luta. As partes da abertura vão inteiras, porque abrir uma página leva cerca d
 | | |
 |---|---|
 | gráficos desta ROM, se tudo fosse compactado | 3648 KB em 1282 KB |
-| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6144 KB com as seis músicas) |
+| compactados de fato | cerca de metade; a ROM foi de 6240 para 5456 KB, já com as animações completas (6048 KB com as seis músicas) |
 | um lutador, com as poses usadas / com a folha inteira | cerca de 65 KB / 190 a 250 KB |
 | espera ao entrar na luta, correndo pelos menus (9 s) | cerca de 4 s a 3,58 MHz, com o tema |
 
@@ -175,15 +175,17 @@ Na luta toca o tema do segundo lutador e nos menus o da escolha (`selecao`), em 
 seção `[musicas]` do `luta.cfg` aponta um registro VGM de uma placa com QSound para cada um; os arquivos ficam só na sua
 máquina, como as folhas.
 
-- `vs` é a música da tela "VS": entra com ela, e 5,2 s depois dá lugar ao tema, como no original. Os instrumentos dela e os
-  da escolha ficam sempre na memória.
+- `vs` é a música da tela "VS": entra com ela, e 5,2 s depois dá lugar ao tema, como no original. Só os instrumentos dela
+  ficam sempre na memória; os da escolha e os do tema da luta usam o mesmo lugar, um de cada vez (uns 100 KB). O tema
+  chega durante o "VS", em cerca de 4 s; na volta aos menus a música da escolha espera menos de 1 s, em silêncio. Quem
+  pula o "VS" continua a ouvir a música dele até o tema chegar. As vozes ficam em 11 kHz para caber tudo em 508 KB.
 - Os 16 canais do QSound viram as vozes 8 a 23 do OPL4, um para um; as amostras viram os instrumentos. As que quase não
-  têm agudos vão numa taxa menor, para um tema caber em 300 KB.
+  têm agudos vão numa taxa menor, para um tema, com os do "VS", caber em 206 KB.
 - Um poço de amostras serve a todos os temas. As da música dos menus, e outras comuns, ficam na memória do OPL4 desde o
   título, antes das vozes; as de um só tema chegam quando o lutador é escolhido, com a música dos menus tocando.
 - A partitura é um fluxo de comandos por retraço (`score`): nota, volume, altura, silêncio, espera. Num quadro cheio, o
   que pode esperar vai para o seguinte.
-- Precisa de 640 KB de RAM no OPL4. Com menos, ou sem os arquivos, toca a gravada.
+- Precisa de 512 KB de RAM no OPL4. Com menos, ou sem os arquivos, toca a gravada.
 - `testar_opl4.py` compara a memória inteira do OPL4, nos menus e em cada tema, com o que foi posto na ROM.
 
 | Medido | |

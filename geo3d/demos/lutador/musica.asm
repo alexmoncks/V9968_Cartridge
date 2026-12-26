@@ -14,25 +14,21 @@ theme:  ld e, a
         dec a
         cp e
         ret z
-        ld l, e
-        ld h, 0
-        add hl, hl
-        ld bc, T_THEME
-        add hl, bc
-        ld a, (hl)
-        inc hl
-        ld h, (hl)
-        ld l, a
-        or h
+        ld a, e
+        call th_at
         ret z                           ; he has none: the recorded one
         ld a, e
         inc a
         ld (mqth), a
-        ld a, (mcur)
+        ld a, (mcur)                    ; the one that plays loses its instruments (the "VS", track 5, does not)
+        cp 5
+        jr z, th_1
         cp 3
-        jr nz, th_1
+        jr c, th_1
         push hl
         call moff
+        ld a, 5
+        ld (mcur), a
         pop hl
 th_1:   ld de, mqst
         ld bc, 6
@@ -46,6 +42,34 @@ th_1:   ld de, mqst
         ld hl, 0
         ld (oleft), hl
         ld (oseg), hl
+        ret
+; HL -> the song A (4: the menus'): its place, 6 bytes, and its instruments; Z: there is none
+th_at:  ld l, a
+        ld h, 0
+        add hl, hl
+        ld bc, T_THEME
+        add hl, bc
+        ld a, (hl)
+        inc hl
+        ld h, (hl)
+        ld l, a
+        or h
+        ret
+; Z: the instruments of the song asked for are here (the first one's come before the voices)
+pronta: ld a, (vrdy)
+        cp 1
+        ret z
+        ld a, (oseg)
+        ld hl, oseg + 1
+        or (hl)
+        ld hl, opend
+        or (hl)
+        inc hl
+        or (hl)
+        ld hl, oleft
+        or (hl)
+        inc hl
+        or (hl)
         ret
 ; the next piece of the instruments: NZ: OLEFT and the rest say which
 onext:  ld a, (vrdy)
@@ -145,13 +169,17 @@ qmenu:  ld a, (vrdy)
         cp 4
         ret z
         cp 3
-        jr z, qm_1
+        jr nc, qm_1
         ld a, b
         or a
         ret z
-qm_1:   ld hl, T_SELE
+qm_1:   ld a, 4                         ; (after a fight they load again)
+        call theme
+        call pronta
+        ret nz
+        ld hl, mqst
         ld a, 4
-        jr qgo
+        jp qgo
         endif
 ; silence
 qoff:   xor a

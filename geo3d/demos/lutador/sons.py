@@ -48,7 +48,7 @@ from memo import memo
 
 RATE = 22050                    # the music; 456 samples are exactly 64 steps of the OPL4's timer 2
 CHUNK, RING, PERBANK = 456, 70, 35
-SRATE = 11025 * 1.125           # samples: 12403 Hz; for 256 KB, as many as fit
+SRATE = 11025                   # samples: with the songs' instruments they fill 508 KB; for 256 KB, as many as fit
 SAY = "round um dois tres lute ko voce vence perde".split()
 HEAD = 0x600                    # headers of the waves, then the ring, then the samples
 PSGRATE = 7600

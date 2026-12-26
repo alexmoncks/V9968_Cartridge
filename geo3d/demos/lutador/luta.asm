@@ -259,7 +259,7 @@ mqk:    equ 0xCF80                      ; notes about to sound
 oseg:   equ 0xCF82                      ; 2: next piece of the instruments, 0 = none
 vrdy:   equ 0xCF84                      ; the OPL4's memory has 0 nothing 1 what all songs share 2 and the voices
 oimg:   equ 0xCFB0                      ; 8: where the voices go on: OLEFT, OBK, OADR, OWAV
-obig:   equ 0xCF85                      ; 1: it has 640 KB
+obig:   equ 0xCF85                      ; 1: it has 512 KB
 mqpan:  equ 0xCF90                      ; 16 x 2: their registers 70h-7Fh and what goes there
 lalt:   equ 0xCF87                      ; pieces of the menus' music since the last page of a fighter
 opend:  equ 0xCF88                      ; 2: the list that waits its turn
@@ -275,7 +275,8 @@ hudn:   equ 0xCFCA                      ; 1: the gauges were drawn again
 sfin:   equ 0xCFCB                      ; 1: a Super ended the round: rays behind, no bars
 vst:    equ 0xCFCD                      ; blanks left of the "VS" screen
 faixa:  equ 0xCFD0                      ; 3: the colour of the winner's band
-vmus:   equ 0xCFF2                      ; 2: pictures until the fight's song takes the place of the "VS" one
+vmub:   equ 0xCFFF                      ; BCOUNT when it was last looked at
+vmus:   equ 0xCFF2                      ; 2: blanks until the fight's song takes the place of the "VS" one
 frase:  equ 0xCFCE                      ; which of his two phrases the winner says
 sombra: equ 0xCFCC                      ; not 0: the Super's blue shadows have their colours; pictures they last
 hudf:   equ 0xCFC2                      ; tables that lack all of the bars' sprites
@@ -2841,7 +2842,7 @@ opl_init:
         ld a, 0x11
         call wave
         if SEQ
-        ld e, 0x09                      ; 636 KB
+        ld e, 0x07                      ; 508 KB
         ld a, 0x77
         call oi_w
         endif
@@ -2886,7 +2887,7 @@ opl_init:
 oi_0:   ld (oleft), hl
 oi_1:   ld (wtop), a
         if SEQ
-        ld e, 0x09
+        ld e, 0x07
         call oi_r2
         cp 0x77
         jr nz, oi_2
@@ -2909,7 +2910,7 @@ oi_2:
         call oload
         call oload
         if SEQ
-        ld a, (obig)                    ; 640 KB: first what all songs share, then the voices
+        ld a, (obig)                    ; 512 KB: first what all songs share and the menus' one, then the voices
         or a
         jr z, oi_5
         ld hl, oleft
@@ -2918,6 +2919,15 @@ oi_2:
         ldir
         ld hl, T_COMUM
         ld (oseg), hl
+        if SELE
+        ld a, 4
+        call th_at
+        ld de, mqst
+        ld bc, 6
+        ldir
+        ld a, 4 + 1
+        ld (mqth), a
+        endif
         ld hl, 0
         ld (oleft), hl
 oi_5:
@@ -3270,22 +3280,11 @@ ps_2:   ld a, 1                         ; bars, fighters
         ld a, (who2)
         call resto
         if OPL
-        if SEQ
-        ld a, (who2)
-        call theme
-        endif
         call needopl
-        if VSM
-        ld a, (who2)                    ; his song is here; the menus' goes on until the "VS"
-        inc a
-        ld hl, mqth
-        cp (hl)
-        ret z
-        endif
         if SEQ
-        ld a, (who2)
-        call qstart
-        ret z
+        ld a, (obig)                    ; the menus' song goes on until the "VS" (NEWMATCH)
+        or a
+        ret nz
         endif
         endif
 ps_3:
@@ -3344,12 +3343,6 @@ dress:  ld ix, f1
         dec b
 dr_2b:
         call dr_1
-        if SEQ
-        push bc
-        ld a, c                         ; the second one's song
-        call theme
-        pop bc
-        endif
         ld a, PS_KEN * 16
 dr_c:   push af                         ; colours: T_COR + 48 * (2 * C + B)
         ld a, (wclo)
@@ -4285,20 +4278,28 @@ newmatch:
         jr nz, nm_1
         ld a, 210
 nm_1:   ld (vst), a
-        if VSM
+        if SEQ
         ld hl, 0
         or a
         jr z, nm_2
-        ld a, (who2)                    ; (only where the fight's song is here)
-        inc a
-        ld hl, mqth
-        cp (hl)
-        ld hl, 0
-        jr nz, nm_2
+        ld a, (obig)
+        or a
+        jr z, nm_2
+        if VSM
         ld hl, T_VSM
+        ld a, 5
         call qgo
-        ld hl, 312
+        else
+        call moff
+        ld a, 5
+        ld (mcur), a
+        endif
+        ld a, (who2)                    ; and the fight's one loads
+        call theme
+        ld hl, 1 + VSM * 311
 nm_2:   ld (vmus), hl
+        ld a, (bcount)
+        ld (vmub), a
         endif
         ld hl, 0
         ld (wins1), hl
@@ -4431,7 +4432,7 @@ vslog:  dec a
         ld hl, pads + 6
         or (hl)
         ret z
-        if VSM
+        if SEQ
         ld hl, (vmus)                   ; so the song too
         ld a, h
         or l
@@ -4694,17 +4695,32 @@ lg_a:   ld b, a
 lg_b:   ld a, b
 lg_0:   ld (farn), a
 lg_1:
-        if VSM
-        ld hl, (vmus)                   ; 5.2 s after the "VS" began, the fight's song
+        if SEQ
+        ld hl, (vmus)                   ; 5.2 s after the "VS" began, or when it is here, the fight's song
         ld a, h
         or l
         jr z, lg_c
-        dec hl
-        ld (vmus), hl
-        ld a, h
-        or l
+        ld a, (bcount)
+        ld de, vmub
+        ld b, a
+        ld a, (de)
+        ld c, a
+        ld a, b
+        ld (de), a
+        sub c
+        ld e, a
+        ld d, 0
+        or a
+        sbc hl, de
+        jr z, lg_e
+        jr nc, lg_d
+lg_e:   call pronta
+        ld hl, 1
+        jr nz, lg_d
         ld a, (who2)
-        call z, qstart
+        call qstart
+        ld hl, 0
+lg_d:   ld (vmus), hl
 lg_c:
         endif
         ld a, (vst)

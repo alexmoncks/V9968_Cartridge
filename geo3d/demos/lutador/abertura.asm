@@ -728,6 +728,19 @@ xbg_3:  ld a, h
 xbg_7:  ld a, (lbusy)
         or a
         jp nz, lchunk
+        if SEQ
+        ld a, (vrdy)                    ; a song's instruments, when songs change: before all the rest
+        cp 2
+        jr nz, xbg_h
+        ld a, (obig)
+        or a
+        jr z, xbg_h
+        call pronta
+        jr z, xbg_h
+        call oload
+        ret nz
+xbg_h:
+        endif
         ld hl, bg_o1                    ; first what cannot wait, in the order each moment asks for
         ld a, (demo)
         or a
@@ -867,6 +880,9 @@ xol_0:   ld a, (onow)                    ; 128 bytes; 512 where nobody waits for
         ld a, (mode)
         cp 3
         jr c, xol_3
+        ld a, (vst)                     ; (the "VS" leaves time)
+        or a
+        jr nz, xol_3
         ld a, (blank)
         or a
         ld a, 1
