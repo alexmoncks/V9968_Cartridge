@@ -10,7 +10,7 @@
 ; the pieces of the sheet), in the two pages sombra.asm uses during the fights.
 ; Its 32 colours go from blue to pink and back (telas.py).
 ; ============================================================================
-        include "out/luta/labels.txt"
+        include "out/inc/labels.txt"
         org 0x8000
         jp fz_menu
         jp fz_spr

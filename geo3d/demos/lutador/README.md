@@ -139,6 +139,12 @@ dupla mais pesada, e a luta desacelera junto; a 5,37 e 7,16 MHz e no R800, 60 na
 emendas das faixas do chão trocam de rolagem dentro da linha (cerca de 100 pontos): o turbo R espera entre dois acessos ao VDP,
 e R#26 e R#27 não cabem juntos no fim da linha.
 
+## ROM de 8 ou de 16 MB
+
+`python3 luta.py` compacta as páginas da VRAM que podem esperar e a ROM cabe em 8 MB. Com `--inteira` nada é compactado: a ROM
+passa a 16 MB (em `out/luta16`) e, a 3,58 MHz, a carga da primeira luta no mapa cai de 14 para 7 s. O ASCII16-X vai até 64 MB;
+no openMSX, só o deste projeto lê mais de 8 (`RomAscii16X.cc` escolhe a flash pelo tamanho da ROM).
+
 ## Mais lutadores
 
 São onze hoje, e cabem doze: cada um é uma seção de `luta.cfg` com as mesmas 25 animações, a folha em `[cenario]` e, em `luta.py`, o

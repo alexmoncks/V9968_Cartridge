@@ -108,7 +108,7 @@ def backdrop(k):
 
 
 def main():
-    path = (sys.argv + [HERE + "/luta.cfg"])[1]; cfg = read(path); base = os.path.dirname(os.path.abspath(path)); out = HERE + "/out/luta"; os.makedirs(out, exist_ok=True); C = cfg["cenario"]; rgb = lambda s: tuple(int(x) for x in s.split(","))
+    path = ([a for a in sys.argv[1:] if a[:2] != "--"] + [HERE + "/luta.cfg"])[0]; cfg = read(path); base = os.path.dirname(os.path.abspath(path)); out = HERE + ("/out/luta16" if "--inteira" in sys.argv else "/out/luta"); os.makedirs(out, exist_ok=True); C = cfg["cenario"]; rgb = lambda s: tuple(int(x) for x in s.split(","))
     sheets = {k: (strips if C.get(k + "_tipo") == "faixas" else cells)(f"{base}/{C[k]}", rgb(C[k + "_fora"]), rgb(C[k + "_dentro"])) for k in WHO if k in C and os.path.exists(f"{base}/{C[k]}")}; who4 = list(sheets); pal = np.zeros((256, 3), "u1"); pal[1:1 + len(HUD)] = conv.q5(np.array(HUD)); pal[PSET["branco"] * 16 + 1:PSET["branco"] * 16 + 16] = 31
     names = list(cfg["anim"]["ryu"]); assert all(names == list(cfg["anim"][w]) for w in who4), "os lutadores precisam das mesmas animações, na mesma ordem"
     V = np.zeros((16, 0x40000), "u1"); b1 = bytearray(); lab = {}; bp, ba = bytearray(), bytearray()        # bp, ba: the fighters' poses and animations, a bank each
@@ -305,10 +305,10 @@ def main():
     SEGS = [inb(6) + nine("noite"), [k for k in inb(2) if k < 40] + [k for k in one if k & 8], [], [], [], [], [], [], inb(7) + nine("faixas"), nine("rosa", "golpe", "alfa", "final"), inb(5), inb(0) + [k for k in one if not k & 8], [k for k in inb(2) if k > 40]]; assert sorted(sum(SEGS, [])) == live, "páginas sem parte"; ent = b""
     # a page: as it is, in a bank of its own, or packed (lz.py), several to a bank. Unpacking takes three times as long, so
     # what the opening needs on time stays as it is: parts 0 to 10, its fighters' first poses and the first pictures of its two stages
-    CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 11) for i, L_ in enumerate(SEGS) for k in L_]; FP = {w: [(PV[w][128 * p:128 * p + 128].tobytes(), p, fl and p < first[w]) for p in range(32) if p < first[w] or PV[w][128 * p:128 * p + 128].any()] for w in who4}
+    PACK = "--inteira" not in sys.argv; CP = 0xFFFF; dm2 = [v.split(";")[0].split()[2] for v in cfg["demo"].values()] if fl else []; want = [(V.reshape(256, -1)[k].tobytes(), k, i < 11) for i, L_ in enumerate(SEGS) for k in L_]; FP = {w: [(PV[w][128 * p:128 * p + 128].tobytes(), p, fl and p < first[w]) for p in range(32) if p < first[w] or PV[w][128 * p:128 * p + 128].any()] for w in who4}
     for w_ in who4: want += FP[w_]
     for a in AR: want += [(d, k, a["name"] in dm2 and k < 8 or k >= 16) for k, d in a["pages"]]          # (and what moves, which loads during the fight)
-    raw = {d for d, _, r_ in want if d and r_}; soft = list(dict.fromkeys(d for d, _, _ in want if d and d not in raw)); pk = lz.pack(soft) or [b""] * len(soft); small = {d: p for d, p in zip(soft, pk) if p and len(p) < 0x3000}; room = []; same = {}; short = lambda d: 0 if any(d[5120:]) else 0x8000
+    raw = {d for d, _, r_ in want if d and r_}; soft = list(dict.fromkeys(d for d, _, _ in want if d and d not in raw)); pk = PACK and lz.pack(soft) or [b""] * len(soft); small = {d: p for d, p in zip(soft, pk) if p and len(p) < 0x3000}; room = []; same = {}; short = lambda d: 0 if any(d[5120:]) else 0x8000
     for d in sorted(small, key=lambda d: -len(small[d])):          # the fullest bank with room for it
         p = small[d]; b = min((b for b in room if len(b[1]) + len(p) <= 0x4000), key=lambda b: 0x4000 - len(b[1]), default=None)
         if b is None: b = [None, bytearray()]; room.append(b)
@@ -336,10 +336,11 @@ def main():
     for port in ("98", "88"):
         open(HERE + "/out/inc/luta_equ.asm", "w").write(f"PORT_BASE: equ 0x{port}\n" + "".join(f"{k}: equ {v}\n" for k, v in eq.items())); r = subprocess.run(["z80asm", "-o", out + "/b0.bin", "--label=" + out + "/labels.txt", "luta.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
+        open(HERE + "/out/inc/labels.txt", "w").write(open(out + "/labels.txt").read())
         r = subprocess.run(["z80asm", "-o", out + "/b2.bin", "--label=" + out + "/fases.txt", "fases.asm"], cwd=HERE, capture_output=True, text=True)
         if r.returncode or r.stderr: sys.exit(r.stderr)
         ab[q["CODEBANK"] - 2] = open(out + "/b2.bin", "rb").read(); c_ = ab[q["CODEBANK"] - 2]; assert len(c_) == 0x4000 and c_[FRASES - 0x8000:] == b"\xff" * (0xC000 - FRASES); ab[q["CODEBANK"] - 2] = c_[:FRASES - 0x8000] + frb.ljust(0xC000 - FRASES, b"\xff")
-        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 23, "a ROM passaria de 8 MB"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
+        rom = open(out + "/b0.bin", "rb").read(); assert len(rom) == 0x4000; rom += bytes(b1).ljust(0x4000, b"\0") + b"".join(ab); assert len(rom) <= 1 << 26, "a ROM passaria de 64 MB, o limite do ASCII16-X"; size = 1 << (len(rom) - 1).bit_length(); open(f"{out}/LUTA_{port}.ROM", "wb").write(rom.ljust(size, b"\xff"))
     np.savez_compressed(out + "/arenas.npz", **{f"i{i}_{k_}": x for i, a in enumerate(AR, 1) for k_, x in enumerate(a["idx"])}); json.dump(dict(eq, names=names, ys=[ys] + [a["ys"] for a in AR], nome=[NAME[w_] for w_ in who4], quem=[w_.upper() for w_ in who4], cam=[w - 256] + [min(255, a["w"] - 256) for a in AR], sprites=sprite), open(out + "/luta.json", "w")); np.save(out + "/pal.npy", pal); V.tofile(out + "/vram.bin"); np.savez_compressed(out + "/poses.npz", **{str(i): PV[w_] for i, w_ in enumerate(who4)}); open(out + "/b1.bin", "wb").write(b1); open(out + "/bp.bin", "wb").write(bp); open(out + "/ba.bin", "wb").write(ba); fl and pickle.dump(dict(steps=fl["steps"], blanks=fl["blanks"], base=pal[:96], cols=grounds[0]), open(out + "/filme.pkl", "wb"))
     print(f"{len(stg)} arenas; tabelas {len(b1)}, {len(bp)} e {len(ba)} bytes; ROM: {len(rom) / 1024:.0f} de {size // 1024} KB" + (f"; abertura: {fl['tiles']} desenhos, até {fl['most']} sprites, roteiro {len(fl['script'])} e paletas {len(fl['pals'])} bancos" if fl else ""))
 
